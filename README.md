@@ -35,7 +35,7 @@ The project follows the full software development life cycle. Each step has some
 | 2. Requirements | Wrote down what the software must do and how each point is checked | [SRS (PDF)](./docs/StockExpert-SRS.pdf) |
 | 3. Design | Drew the user flow, system, database, daily job and CI/CD, then the first screens | [Figma diagrams](https://www.figma.com/board/5oztlzXwetoq2wr4rYStsb), [Figma screens](https://www.figma.com/design/nWjUmlhO05X5h9gWbEjwlD) |
 | 4. Development | Built the model, the website and the database | [Model](./jobs/model), [website](./web), [database](./supabase/migrations) |
-| 5. Testing | 404 automatic tests: unit, system, integration and security | [Tests](#tests), [security test](./docs/10-users-and-security.md) |
+| 5. Testing | 412 automatic tests: unit, system, integration and security | [Tests](#tests), [security test](./docs/10-users-and-security.md) |
 | 6. Design document | Described how the finished software works inside | [SDD (PDF)](./docs/StockExpert-SDD.pdf) |
 | 7. CI/CD | Every push is tested and scanned for secrets and unsafe libraries | [Workflows](./.github/workflows) |
 
@@ -203,6 +203,17 @@ GitHub can collect prices every day and save them in Supabase, also when your co
 2. On GitHub, open Settings > Secrets and variables > Actions and add `EODHD_API_KEY` and `DATABASE_URL`.
 3. Open Actions > Daily prices > Run workflow. After that it runs by itself.
 
+## Put it online
+
+The website can run for free on [Vercel](https://vercel.com). GitHub builds the share pages after each price update and Supabase keeps them, so your computer can be off.
+
+1. Set up the [daily prices](#daily-prices-from-github) first.
+2. On Vercel, import this repository and set **Root Directory** to `web`.
+3. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `ADMIN_EMAIL` and `GMAIL_APP_PASSWORD`. Never add `DATABASE_URL` or `SUPABASE_SERVICE_KEY` there: the website does not need them.
+4. In Supabase, open Authentication > URL Configuration and set **Site URL** to the new address, so the links in emails open the right website.
+
+Invite only yourself until EODHD and PSX allow you to show their prices to other people.
+
 ## Tests
 
 For the website, in the `web` folder:
@@ -220,9 +231,9 @@ uv run pytest
 | Kind | Tests | What they check |
 | --- | --- | --- |
 | Unit | 259 | Ranks, plans, dividends, prices and data checks |
-| System | 8 | The whole program, from download to finished list. Needs `TEST_DATABASE_URL` too |
-| Integration | 53 | Database rules in a real PostgreSQL. Set `TEST_DATABASE_URL` to run them |
-| Website | 84 | Sign-in, attacks, portfolios, headlines and the buying plan |
+| System | 9 | The whole program, from download to finished list. Needs `TEST_DATABASE_URL` too |
+| Integration | 57 | Database rules in a real PostgreSQL. Set `TEST_DATABASE_URL` to run them |
+| Website | 87 | Sign-in, attacks, portfolios, headlines and the buying plan |
 
 ## Folders
 

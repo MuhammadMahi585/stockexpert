@@ -22,7 +22,14 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync --locked --no-dev --project jobs/model
-      - run: uv run --no-sync --project jobs/model stockexpert prices
+      - name: Collect prices
+        run: uv run --no-sync --project jobs/model stockexpert prices
         env:
           EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - name: Build the share pages
+        run: uv run --no-sync --project jobs/model python tools/make-preview.py
+      - name: Send them to the website
+        run: uv run --no-sync --project jobs/model stockexpert publish
+        env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

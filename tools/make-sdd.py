@@ -114,7 +114,7 @@ OVERVIEW = svg(
     box(520, 246, 145, 56, "Saved prices", "private files"),
     arrow("M435 274H517", "saves", 476, 267),
     box(20, 336, 300, 50, "GitHub Actions: tests on every push"),
-    box(365, 336, 300, 50, "GitHub Actions: daily prices", "asks EODHD and saves in Supabase"),
+    box(365, 336, 300, 50, "GitHub Actions: daily prices", "saves prices and pages in Supabase"),
 )
 
 ER = svg(
@@ -261,6 +261,8 @@ body = "".join([
         ("<code>invited_emails</code>", "An address that may get an account", "Nobody through the website"),
         ("<code>price_events</code>", "One dividend or split of a share", "Only the price programs"),
         ("<code>price_updates</code>", "When each share was last asked, and the requests used today", "Only the price programs"),
+        ("<code>share_page</code>", "The finished share pages and how the last update went", "Signed-in people, reading only"),
+        ("<code>mail_files</code>", "What was read in one person's broker emails", "Only that person"),
         ("All other tables", "Prices, ranks, picks, plans, tests and job results", "Only the price programs and the daily list"),
     ], [26, 44, 30]),
     p("The tables for ranks and picks are created and tested, but empty: the daily list that fills them needs a paid price plan. The pages are built from saved price files, which are kept equal to <code>daily_prices</code> when the database address is set."),
@@ -279,7 +281,6 @@ body = "".join([
         ("<code>data/eodhd/refresh.json</code>", "When each share was last asked, requests used today and the last problem"),
         ("<code>data/watch.json</code>", "Shares to update first. It does not say whose they are"),
         ("<code>data/shariah.json</code>", "Shariah status from the official PSX notice"),
-        ("<code>data/js-global/</code>", "What was already read from the admin's broker emails"),
         ("<code>data/preview.html</code>", "The finished share pages. Only signed-in people can open them"),
     ], [34, 66]),
     p("Every file is first written under another name and then renamed. A stop in the middle cannot leave half a file."),
@@ -452,21 +453,21 @@ body = "".join([
     h1("11", "Testing", "on"),
     table(["Kind", "Tests", "What is checked"], [
         ("Unit, Python", "259", "Every rule, with examples calculated by hand and a made-up market"),
-        ("System, Python", "8", "The whole program from download to published list"),
-        ("Integration, database", "53", "Tables, locked records, access rules and shared prices in a real PostgreSQL"),
-        ("Website", "84", "Sign-in, attacks, saving, broker files, headlines, prices and the buying plan"),
-        ("<b>Total</b>", "<b>404</b>", ""),
+        ("System, Python", "9", "The whole program from download to published list"),
+        ("Integration, database", "57", "Tables, locked records, access rules and shared prices in a real PostgreSQL"),
+        ("Website", "87", "Sign-in, attacks, saving, broker files, headlines, prices and the buying plan"),
+        ("<b>Total</b>", "<b>412</b>", ""),
     ], [26, 12, 62]),
     p("The security tests run against the finished website with a pretend Supabase, so no real account or email is used. The screens were also checked by hand at 320, 375 and 768 pixels and on a computer. A test plan for real users is in <code>docs/08-user-test.md</code>."),
 
     h1("12", "Build, checks and running"),
     CICD,
     p("Tests run on every push. Libraries are locked to exact versions, so every computer gets the same ones."),
-    p("Today the website runs on one computer. Prices are updated while it is running, and by GitHub when the two secrets are set. Publishing it needs a server that is always on, email sending for the other people, and permission from EODHD and PSX to show prices to more than one person."),
+    p("The website runs on a computer or on Vercel. A computer builds the share pages itself. Vercel keeps no files, so GitHub builds them after each update and saves them in <code>share_page</code>. Until EODHD and PSX allow showing prices to other people, only one person is invited. Other people also need email sending."),
     table(["Schedule", "What runs", "State"], [
         ("Every 30 minutes", "Price updater, while the website is on", "Working"),
         ("Every hour", "Headlines, while a page is open", "Working"),
-        ("Every day, 19:35, 23:05 and 02:35", "Daily prices on GitHub, saved in Supabase", "Built and tested, needs two secrets"),
+        ("Every day, 19:35, 23:05 and 02:35", "Daily prices on GitHub, saved in Supabase", "Working"),
         ("Trading days, 21:00 and 08:00", "Daily list on GitHub", "Built and tested, needs a paid price plan and keys"),
         ("Saturday, 11:00", "Full price history on GitHub", "Built and tested, needs a paid price plan and keys"),
     ], [32, 36, 32]),

@@ -35,7 +35,7 @@ class World:
         self.market = weekdays("2026-12-01", 60)
         self.published = date(2026, 12, 29)
         self.close, self.status = {}, 200
-        folder.mkdir(exist_ok=True)
+        folder.mkdir(parents=True, exist_ok=True)
         for s in symbols:
             rows = [bar(d) for d in self.market if str(d) <= saved_to]
             for kind, data in (("eod", rows), ("div", []), ("splits", [])):

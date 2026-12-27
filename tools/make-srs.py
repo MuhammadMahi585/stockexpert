@@ -73,7 +73,6 @@ MISSING = [
         "FR-DATA-01, 02, 05<br>FR-RANK-05, FR-SYS-02",
         "The full daily job needs a paid price plan and keys. The free update is used instead",
     ),
-    ("FR-DATA-12", "Starts when the project is on GitHub with its two secrets"),
     (
         "FR-DAY-01",
         "Shows whether buying is allowed, but not the date or how many shares to sell and keep",
@@ -95,7 +94,7 @@ MISSING = [
     ),
     ("FR-PROOF-06", "Needs enough history to compare models fairly"),
     ("NFR-02, 12", "The checks are written and start with the first push to GitHub"),
-    ("NFR-07", "The website is not published yet"),
+    ("NFR-07", "The website is ready for Vercel, but not published yet"),
     ("NFR-09", "The user test has not been done yet"),
     ("NFR-10", "Keyboard use and labels are built. Contrast is not fully measured"),
     (
@@ -372,7 +371,6 @@ body = "".join(
                     "Free update from GitHub: collect prices every day and save them in the database, also when the website’s computer is off. Share the 20 requests with the website, and never name a share in a log.",
                     M,
                     "Tests with two places and a real database",
-                    OFF,
                 ),
             ],
         ),
@@ -860,12 +858,14 @@ body = "".join(
                 ("market_signals", "Date, five check results and signal"),
                 ("price_events", "Dividends and splits of each share"),
                 ("price_updates", "When each share was last asked, and the requests used today"),
+                ("share_page", "The finished share pages and how the last update went"),
+                ("mail_files", "What was already read from a person’s broker emails"),
                 ("invited_emails", "Addresses that may get an account"),
                 ("profiles", "One row for each person: name, shares and budget"),
             ],
             [28, 72],
         ),
-        "<p>Headlines read from feeds, the Shariah list and a copy of the prices are private files on the computer that runs the website. No portfolio picture is ever stored.</p>",
+        "<p>On a computer, the share pages and a copy of the prices are private files. On a server without files, the pages come from the database. No portfolio picture is ever stored.</p>",
         h1("6", "Quality requirements"),
         "<p>Speed values are targets to be measured on the published website.</p>",
         reqs(
@@ -963,7 +963,6 @@ body = "".join(
                     "Other people use it",
                 ),
                 ("Email sending for invited people, and their addresses", "Other people use it"),
-                ("A server that is always on", "Publishing"),
                 ("Repeat the security tests on the real address", "Publishing"),
                 (
                     "One paid month of prices, about USD 20, for the full history",

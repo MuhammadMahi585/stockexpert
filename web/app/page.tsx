@@ -26,7 +26,7 @@ export default async function Home({ searchParams }: Props) {
       <h1>{name ? `Welcome, ${name}` : "Welcome"}</h1>
       <p className="sub">
         You are signed in as <b>{user.email}</b>.{" "}
-        {empty ? "The share pages are not built yet: run tools/make-preview.py." : ""}
+        {empty ? "The share pages are not ready yet. They come with the next price update." : ""}
       </p>
       <p>
         <a href="/shares">Open the share pages</a>

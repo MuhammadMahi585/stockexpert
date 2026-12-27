@@ -1,10 +1,10 @@
-import { mkdir, readFile as open, rename, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { ImapFlow, type MessageStructureObject } from "imapflow";
 import { getDocumentProxy } from "unpdf";
 import { type File, type Item, holdings, readFile } from "./broker";
 
 type Known = Record<string, File>;
+type Memory = { load(): Promise<Known>; save(known: Known): Promise<void> };
 type Box<T> = { list(): Promise<number[]>; pdf(id: number): Promise<T> };
 const LARGEST = 1_000_000;
 
@@ -43,9 +43,16 @@ const findPdf = (part?: MessageStructureObject): string | undefined => {
   }
 };
 
-async function fromGmail(user: string, pass: string) {
-  const memory = process.env.MAIL_MEMORY || join(process.cwd(), "..", "data", "js-global", "read.json");
-  const known: Known = await open(/* turbopackIgnore: true */ memory, "utf8").then(JSON.parse).catch(() => ({}));
+/** What was read before, in the person's own row. Without it a visit is only slower. */
+export function mailMemory(db: SupabaseClient, id: string): Memory {
+  return {
+    load: async () => (await db.from("mail_files").select("files").eq("id", id).maybeSingle()).data?.files ?? {},
+    save: async (files) => void (await db.from("mail_files").upsert({ id, files })),
+  };
+}
+
+async function fromGmail(user: string, pass: string, memory: Memory) {
+  const known = await memory.load();
   const before = Object.keys(known).length;
   const mail = new ImapFlow({
     host: "imap.gmail.com", port: 993, secure: true, auth: { user, pass }, logger: false,
@@ -83,20 +90,14 @@ async function fromGmail(user: string, pass: string) {
     clearTimeout(stop);
     mail.close();
     // Also after a failure, so a slow first visit continues where it stopped.
-    if (Object.keys(known).length > before) {
-      const draft = memory + ".new";
-      await mkdir(dirname(memory), { recursive: true })
-        .then(() => writeFile(draft, JSON.stringify(known)))
-        .then(() => rename(draft, memory))
-        .catch(() => {}); // only slower next time
-    }
+    if (Object.keys(known).length > before) await memory.save(known);
   }
 }
 
 let running: ReturnType<typeof fromGmail> | null = null;
 
 /** Two open tabs share one visit to the mailbox, so they never wait for each other. */
-export function sharesFromMail(user: string, pass: string) {
-  running ??= fromGmail(user, pass).finally(() => (running = null));
+export function sharesFromMail(user: string, pass: string, memory: Memory) {
+  running ??= fromGmail(user, pass, memory).finally(() => (running = null));
   return running;
 }

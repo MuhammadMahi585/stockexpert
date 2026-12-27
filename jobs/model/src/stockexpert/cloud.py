@@ -5,12 +5,13 @@ share the count of today's requests, so together they stay within the free limit
 """
 
 import csv
+import io
 from collections.abc import Callable, Iterable
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from stockexpert.eodhd import EodhdClient
-from stockexpert.refresh import STATE, Refresher, load, merge, places, save
+from stockexpert.refresh import STATE, Refresher, load, merge, places, save, write
 from stockexpert.store import Store
 
 EVENTS = ("div", "splits")
@@ -57,7 +58,29 @@ def update(
             _give(store, folder)
 
 
+def publish(store: Store, page: Path) -> None:
+    """Sends the finished share pages to the website, unless it already has newer ones."""
+    made = datetime.fromtimestamp(page.stat().st_mtime, UTC)
+    store.save_page(page.read_text(encoding="utf8"), made)
+
+
+def _take_lists(store: Store, folder: Path) -> None:
+    """The names, sectors and Shariah list, on a computer that has none."""
+    shares, shariah = store.lists()
+    names = [{"Code": s, "Name": name, "Type": kind} for s, name, kind, _ in shares]
+    text = io.StringIO()
+    rows = [(s, sector) for s, _, _, sector in shares if sector]
+    csv.writer(text, lineterminator="\n").writerows([("symbol", "sector"), *rows])
+    write(folder.parent / "sectors.csv", text.getvalue())
+    if shariah:
+        save(folder.parent / "shariah.json", shariah)
+    save(folder / "active.json", names)
+
+
 def _take(store: Store, folder: Path, since: date | None) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    if not (folder / "active.json").exists():
+        _take_lists(store, folder)
     here, there = load(folder / STATE, {}), store.price_state()
     known = places(folder)
     where = {}
@@ -125,4 +148,5 @@ def _give(store: Store, folder: Path) -> None:
         for s in changed("events")
         for kind in EVENTS
     }
-    store.save_collected(shares, prices, events, merge_states(there, here))
+    shariah = load(folder.parent / "shariah.json", None)
+    store.save_collected(shares, prices, events, merge_states(there, here), shariah)

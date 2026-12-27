@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import psycopg
-from stockexpert.cloud import update
+from stockexpert.cloud import publish, update
 from stockexpert.eodhd import EodhdClient
 from stockexpert.refresh import Refresher
 from stockexpert.store import Store
@@ -82,6 +82,11 @@ def main() -> int:
             subprocess.run(
                 [sys.executable, HOME / "tools/make-preview.py"], cwd=HOME, check=True
             )
+        if address := setting("DATABASE_URL"):
+            try:
+                publish(Store(address), PAGE)
+            except psycopg.Error as error:
+                print(f"Prices: the pages were not sent ({type(error).__name__})")
         return 0
     finally:
         LOCK.unlink(missing_ok=True)

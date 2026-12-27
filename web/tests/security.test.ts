@@ -411,6 +411,21 @@ describe("the share pages", () => {
     expect(html).toContain('href="/">My account');
   });
 
+  test("come from Supabase on a server without files, only for signed-in people", async () => {
+    const page = readFileSync(PAGE);
+    rmSync(PAGE);
+    try {
+      expect((await new Visitor().go("/shares")).headers.get("location")).toBe("/signin");
+      const v = new Visitor();
+      await v.signIn("ali@example.com");
+      const html = await (await v.go("/shares")).text();
+      expect(html).toContain("PAGE FROM SUPABASE");
+      expect(html).toContain('<script nonce="');
+    } finally {
+      writeFileSync(PAGE, page);
+    }
+  });
+
   test("keep each person's shares apart", async () => {
     const [ali, bilal] = [new Visitor(), new Visitor()];
     await ali.signIn("ali@example.com");

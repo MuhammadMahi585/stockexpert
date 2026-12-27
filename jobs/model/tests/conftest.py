@@ -30,7 +30,8 @@ def database():
 
 
 TABLES = """backtests daily_prices job_runs market_signals model_versions pick_results picks
-plan_actions plan_states price_events price_updates ranking_runs rankings securities""".split()
+mail_files plan_actions plan_states price_events price_updates ranking_runs rankings securities
+share_page""".split()
 
 
 @pytest.fixture

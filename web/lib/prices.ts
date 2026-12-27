@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 const MINUTE = 60_000;
 const MONTH = 30 * 24 * 60 * MINUTE;
@@ -62,9 +63,26 @@ export function keepPricesFresh() {
   }));
 }
 
+const pageFile = () => process.env.SHARES_PAGE || join(home(), "data", "preview.html");
+
+/** The share pages from this computer. A server without files gets them from Supabase, where the
+ * daily job saves them. */
+export async function sharePage(db: SupabaseClient, file = pageFile()): Promise<string | null> {
+  const here = await readFile(/* turbopackIgnore: true */ file, "utf8").catch(() => null);
+  if (here !== null) return here;
+  const { data } = await db.from("share_page").select("html").maybeSingle();
+  return data?.html || null;
+}
+
 /** When the page was last built and how the last update went. */
-export async function priceStatus(folder = join(home(), "data"), now = Date.now()) {
-  const page = await stat(/* turbopackIgnore: true */ join(folder, "preview.html")).then((s) => s.mtimeMs, () => 0);
-  const { ran = "", problem = "", used = {} } = await read(join(folder, "eodhd", "refresh.json"));
+export async function priceStatus(db: SupabaseClient, file = pageFile(), now = Date.now()) {
+  let page = await stat(/* turbopackIgnore: true */ file).then((s) => s.mtimeMs, () => 0);
+  let status = page ? await read(join(file, "..", "eodhd", "refresh.json")) : {};
+  if (!page) {
+    const { data } = await db.from("share_page").select("built_at, status").maybeSingle();
+    page = Date.parse(data?.built_at ?? "") || 0;
+    status = data?.status ?? {};
+  }
+  const { ran = "", problem = "", used = {} } = status;
   return { page, ran, problem, used: used.day === new Date(now).toISOString().slice(0, 10) ? used.n : 0 };
 }

@@ -194,3 +194,10 @@ def test_the_cloud_price_job_never_names_a_share(program, dsn):
     code, output = program("prices")
     assert code == 0 and "S001" not in output, output
     assert query(dsn, "select count(*) from daily_prices")[0][0] > 100
+
+
+def test_the_finished_page_is_sent_to_the_website(program, dsn, tmp_path):
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data/preview.html").write_text("THE PAGE")
+    assert program("publish")[0] == 0
+    assert query(dsn, "select html from share_page") == [("THE PAGE",)]

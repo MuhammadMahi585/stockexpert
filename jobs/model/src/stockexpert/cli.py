@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import sys
-import tempfile
 from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -79,8 +78,9 @@ def prices(args) -> None:
     if not store.followed():
         raise Stop("Supabase has no prices yet. Run tools/update-prices.py on your computer first.")
     recent = datetime.now(PAKISTAN).date() - timedelta(days=400)
-    with tempfile.TemporaryDirectory() as folder:
-        done = cloud.update(store, _client(), Path(folder), lambda: datetime.now(UTC), since=recent)
+    done = cloud.update(
+        store, _client(), args.data / "eodhd", lambda: datetime.now(UTC), since=recent
+    )
     if done is None:
         print("The website is updating prices right now, so there is nothing to do.")
         return
@@ -88,6 +88,11 @@ def prices(args) -> None:
     print(f"{done['asked'].get('n', 0)} of 20 free requests used today.")
     if done["problem"]:
         raise Stop("EODHD did not answer as expected. The System page shows the reason.")
+
+
+def publish(args) -> None:
+    cloud.publish(_store(), args.data / "preview.html")
+    print("The share pages were sent to the website.")
 
 
 def full_history(args) -> None:
@@ -181,7 +186,11 @@ def main() -> None:
     c.add_argument("--files", type=Path, help="folder with closing files instead of EODHD")
     c.set_defaults(run=daily)
     c = commands.add_parser("prices", help="collect closing prices with the free plan")
+    c.add_argument("--data", type=Path, default=Path("data"))
     c.set_defaults(run=prices)
+    c = commands.add_parser("publish", help="send the finished share pages to the website")
+    c.add_argument("--data", type=Path, default=Path("data"))
+    c.set_defaults(run=publish)
     c = commands.add_parser("history", help="download the full price history")
     c.add_argument("--start", type=date.fromisoformat, default=date(2000, 1, 1))
     c.set_defaults(run=full_history)

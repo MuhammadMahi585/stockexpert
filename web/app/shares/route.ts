@@ -1,16 +1,13 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { NextRequest } from "next/server";
 import { isAdmin } from "../../lib/checks";
-import { watch } from "../../lib/prices";
+import { sharePage, watch } from "../../lib/prices";
 import { currentUser } from "../../lib/session";
 
 /** The share pages, built by tools/make-preview.py. Only signed-in people can open them. */
 export async function GET(request: NextRequest) {
   const { db, user } = await currentUser();
   if (!user) return new Response(null, { status: 303, headers: { Location: "/signin" } });
-  const file = process.env.SHARES_PAGE || join(process.cwd(), "..", "data", "preview.html");
-  const page = await readFile(/* turbopackIgnore: true */ file, "utf8").catch(() => null);
+  const page = await sharePage(db);
   if (page === null) return new Response(null, { status: 303, headers: { Location: "/?empty=1" } });
   const { data } = await db.from("profiles").select("shares, buying_plan").eq("id", user.id).maybeSingle();
   const known = (list: unknown) => (Array.isArray(list) ? list : []);

@@ -1,6 +1,7 @@
 """Two folders, as on GitHub and on the website's computer, that share prices through Supabase."""
 
 import json
+import os
 import threading
 from datetime import date
 
@@ -10,7 +11,7 @@ import pytest
 from psycopg.types.json import Jsonb
 from test_refresh import World, at, bar
 
-from stockexpert.cloud import merge_states, update
+from stockexpert.cloud import merge_states, publish, update
 from stockexpert.eodhd import EodhdClient
 from stockexpert.store import Store
 
@@ -198,3 +199,63 @@ def test_an_unusable_price_does_not_stop_the_others(dsn, tmp_path):
         0,
     )
     assert one(dsn, "select count(*) from daily_prices")[0] > 0
+
+
+def test_an_empty_computer_gets_the_lists_that_the_pages_need(dsn, tmp_path):
+    home = Place(tmp_path / "home/eodhd", dsn, ["AAA", "BBB"])
+    (tmp_path / "home/sectors.csv").write_text('symbol,sector\nAAA,"Leather, Shoes"\n')
+    (tmp_path / "home/shariah.json").write_text('{"rows": {"AAA": {"s": "yes"}}}')
+    home.turn()
+    cloud = Place(tmp_path / "cloud/eodhd", dsn)
+    (cloud.folder / "active.json").unlink()
+    cloud.turn()
+    data = tmp_path / "cloud"
+    names = json.loads((data / "eodhd/active.json").read_text())
+    assert names[0] == {"Code": "AAA", "Name": "AAA Ltd", "Type": "Common Stock"}
+    text = (data / "sectors.csv").read_text()
+    assert text.splitlines() == ["symbol,sector", 'AAA,"Leather, Shoes"']
+    assert json.loads((data / "shariah.json").read_text())["rows"]["AAA"] == {"s": "yes"}
+
+
+def test_the_website_sees_how_the_update_went_but_not_which_shares(dsn, tmp_path):
+    Place(tmp_path / "home", dsn, ["AAA"]).turn()
+    status = one(dsn, "select status from share_page")[0]
+    assert set(status) == {"ran", "problem", "used"} and status["used"]["n"] == 1
+
+
+def test_only_a_newer_page_replaces_the_page(dsn, tmp_path):
+    store, page = Store(dsn), tmp_path / "preview.html"
+    for text, made, shown in (("one", 1000, "one"), ("old", 500, "one"), ("two", 2000, "two")):
+        page.write_text(text)
+        os.utime(page, (made, made))
+        publish(store, page)
+        assert one(dsn, "select html from share_page") == (shown,)
+
+
+def test_who_can_read_the_page_and_the_mail_files(dsn):
+    with psycopg.connect(dsn) as c:
+        c.execute("insert into share_page (html) values ('x')")
+        ids = []
+        for mail in ("a@example.com", "b@example.com"):
+            c.execute("insert into invited_emails values (%s) on conflict do nothing", (mail,))
+            sql = "insert into auth.users (email) values (%s) returning id"
+            ids.append(c.execute(sql, (mail,)).fetchone()[0])
+        for i in ids:
+            c.execute("insert into mail_files values (%s, '{}')", (i,))
+        c.execute("select set_config('request.jwt.claim.sub', %s, true)", (str(ids[0]),))
+        c.execute(
+            "select set_config('request.jwt.claims', %s, true)", (json.dumps({"sub": str(ids[0])}),)
+        )
+        c.execute("set local role authenticated")
+        assert c.execute("select html from share_page").fetchall() == [("x",)]
+        assert c.execute("select id from mail_files").fetchall() == [(ids[0],)]
+        for sql in ("update share_page set html = ''", "delete from mail_files"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege), c.transaction():
+                c.execute(sql)
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), c.transaction():
+            c.execute("insert into mail_files values (gen_random_uuid(), '{}')")
+        c.execute("reset role")
+        c.execute("set local role anon")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), c.transaction():
+            c.execute("select html from share_page")
+        c.rollback()

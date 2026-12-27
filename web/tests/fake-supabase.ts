@@ -97,6 +97,8 @@ export async function fakeSupabase() {
         return reply(204);
       case "GET /rest/v1/profiles":
         return me ? reply(200, [{ display_name: me.user.name, shares: me.user.shares, buying_plan: me.user.plan }]) : reply(401, {});
+      case "GET /rest/v1/share_page":
+        return me ? reply(200, [{ html: "<script>1</script>PAGE FROM SUPABASE", built_at: "2026-12-29T15:00:00Z", status: {} }]) : reply(401, {});
       case "PATCH /rest/v1/profiles":
         if (!me) return reply(401, {});
         if ("display_name" in body) me.user.name = body.display_name;

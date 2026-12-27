@@ -5,7 +5,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, datetime
 
 import pandas as pd
 import psycopg
@@ -177,6 +177,7 @@ class Store:
         prices: Mapping[str, list[dict]],
         events: Mapping[tuple[str, str], list[dict]],
         state: dict,
+        shariah: dict | None = None,
     ) -> None:
         """Everything of one turn, or nothing. `shares`: symbol, name, type, sector, followed."""
         rows = (
@@ -205,9 +206,37 @@ class Store:
                 ],
             )
             cur.execute(
-                "insert into price_updates (state) values (%s) on conflict (only_row) "
-                "do update set state = excluded.state, updated_at = now()",
-                (Jsonb(state),),
+                "insert into price_updates (state, shariah) values (%s, %s) on conflict (only_row) "
+                "do update set state = excluded.state, updated_at = now(), "
+                "shariah = coalesce(excluded.shariah, price_updates.shariah)",
+                (Jsonb(state), Jsonb(shariah) if shariah else None),
+            )
+            # The website shows how the update went. It never needs to know which shares were asked.
+            status = {k: state[k] for k in ("ran", "problem", "used") if k in state}
+            cur.execute(
+                "insert into share_page (status) values (%s) "
+                "on conflict (only_row) do update set status = excluded.status",
+                (Jsonb(status),),
+            )
+
+    def lists(self) -> tuple[list[tuple], dict | None]:
+        """Symbol, name, type and sector of the collected shares, and the Shariah list."""
+        sql = (
+            "select symbol, name, type, sector from securities "
+            "where followed is not null order by 1"
+        )
+        with self._connect() as c:
+            shares = c.execute(sql).fetchall()
+            row = c.execute("select shariah from price_updates").fetchone()
+        return shares, row and row[0]
+
+    def save_page(self, html: str, made: datetime) -> None:
+        with self._connect() as c:
+            c.execute(
+                "insert into share_page (html, built_at) values (%s, %s) on conflict (only_row) "
+                "do update set html = excluded.html, built_at = excluded.built_at "
+                "where share_page.built_at is null or share_page.built_at < excluded.built_at",
+                (html, made),
             )
 
     # ---- publishing
