@@ -65,7 +65,7 @@ EODHD's [terms](https://eodhd.com/financial-apis/terms-conditions) let an indivi
 
 | Page | Shows |
 |---|---|
-| Sign in | Email and password. No sign-up |
+| Sign in | Email and password, create account (owner's email only), forgotten password by email link |
 | Home | Both top-10 lists, data date, model status |
 | Stock | Price chart, score breakdown, risk, past rankings |
 | Track record | Every completed and open pick against the benchmarks |
@@ -101,7 +101,7 @@ EODHD --> Python daily job --> Supabase (Postgres) --> Express API --> Next.js -
 
 Runs Monday to Friday at 21:00 Pakistan time through GitHub Actions *(my call)*. If prices are not ready it tries again the next morning. EODHD's actual update time for Karachi must be confirmed.
 
-1. Download the last 400 days of prices for every stock.
+1. Download the last 430 days of prices, splits and dividends for every stock.
 2. Check them. If serious checks fail, stop and keep yesterday's lists.
 3. Choose eligible stocks.
 4. Calculate both rankings.
@@ -191,7 +191,8 @@ Even PASSED is evidence from the past, not a guarantee.
 
 ## 8. Security
 
-- One account, created by you in Supabase; public sign-up turned off
+- One account. The sign-up page accepts only the owner's email address; Supabase refuses every other address
+- A forgotten password is changed through a link sent to the owner's email
 - The API also checks that the signed-in user is the owner
 - Database access rules deny everything by default
 - Keys live only in `.env` and in the secret stores of GitHub and the hosts

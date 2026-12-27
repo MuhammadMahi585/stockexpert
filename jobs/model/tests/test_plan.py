@@ -14,6 +14,7 @@ from stockexpert.plan import (
     PlanState,
     Position,
     advance,
+    average_share,
     compare_rules,
     continue_plan,
     decide,
@@ -327,3 +328,84 @@ def test_compare_rules_lists_every_version():
         "all rules",
         "no safety exit",
     ]
+
+
+# ---- found in review
+def test_split_after_a_silent_day_is_not_a_loss():
+    m, d = one([100.0, 100.0, 100.0, 50.0], opens=[100, 100, 100, 50], volume=[1000, 1000, 0, 1000])
+    s, _ = go(PlanState(orders=[buy()]), m, d[1])
+    s, _ = go(s, m, d[2])
+    assert s.positions["A"].silent == 1
+    after = m.bars.assign(adjusted_close=[50.0, 50.0, 50.0, 50.0])
+    market = Market(after, m.securities)
+    s = rebase(s, market)
+    assert s.value == pytest.approx(1 - 0.1 * (1 - 1 / 1.005))
+    s, trades = go(s, market, d[3])
+    assert s.positions and not trades
+
+
+def test_blocked_sale_is_tried_again():
+    m, d = one([100, 90, 88], opens=[100, 90, 89])
+    s = owned(stop=None, parts=3, days_held=10)
+    s = replace(s, days=5, orders=[Order("A", "sell", "No longer in the top 30", close=100.0)])
+    s, trades = go(s, m, d[1], LONG)
+    assert not trades and "A" in s.positions
+    s = replace(s, orders=decide(s, m, d[1], LONG))
+    assert [(o.side, o.reason) for o in s.orders] == [("sell", "No longer in the top 30")]
+    s, trades = go(s, m, d[2], LONG)
+    assert not s.positions and trades[0]["price"] == 89
+
+
+def test_blocked_sale_never_leads_to_eleven_shares():
+    m, d = one([100, 100])
+    p = owned(stop=None, parts=3).positions["A"]
+    full = PlanState(cash=0.5, positions={f"X{i}": replace(p, symbol=f"X{i}") for i in range(10)})
+    s, _ = go(replace(full, orders=[buy()]), m, d[1], LONG)
+    assert "A" not in s.positions and len(s.positions) == 10
+
+
+def test_review_without_any_ranking_sells_nothing():
+    bars = make_bars(n_days=100)
+    day = trading_days(bars)[-1]
+    p = replace(owned(stop=None, parts=3).positions["A"], symbol="S000")
+    state = PlanState(positions={"S000": p}, days=63)
+    assert decide(state, Market(bars, make_securities()), day, LONG) == []
+
+
+def test_last_day_is_announced_the_evening_before():
+    m, d = one([100.0, 101.0, 102.0])
+    s, _ = go(owned(days_held=18), m, d[1])
+    orders = decide(s, m, d[1], SHORT)
+    assert [(o.side, o.at, o.reason) for o in orders] == [
+        ("sell", "close", "Held for 20 trading days")
+    ]
+    s, trades = go(replace(s, orders=orders), m, d[2])
+    assert not s.positions and trades[0]["price"] == 102
+
+
+def test_place_after_a_safety_exit_stays_empty_until_the_review(bars, day):
+    m, d = one([100.0, 74.0], opens=[100.0, 95.0], lows=[100.0, 74.0])
+    s, trades = go(replace(owned(stop=None, parts=3), days=0), m, d[1], LONG)
+    assert trades and s.resting == 1
+    assert len(orders(bars, day, LONG, state=replace(s, days=2))) == 9
+    s, _ = go(replace(s, days=62), m, d[1], LONG)
+    assert s.resting == 0
+
+
+def test_average_share_gains_nothing_from_a_bouncing_price():
+    bars = make_bars(n_symbols=4, n_days=300)
+    flat = np.tile([10.0, 10.5], 150)
+    for c in ("open", "high", "low", "close", "adjusted_close"):
+        bars[c] = np.tile(flat, 4)
+    bars["volume"] = 5_000_000
+    m = Market(bars, make_securities(4))
+    a = average_share(m, "1m", m.days[130], m.days[290], 20)
+    assert a.iloc[0] == 1 and a.iloc[-1] == pytest.approx(1)
+
+
+def test_average_share_by_hand():
+    bars = make_bars(n_symbols=6, n_days=200)
+    m = Market(bars, make_securities(6))
+    a = average_share(m, "1m", m.days[150], m.days[170], 20)
+    p = bars.pivot(index="date", columns="symbol", values="adjusted_close")
+    assert a.iloc[-1] == pytest.approx((p.loc[m.days[170]] / p.loc[m.days[150]]).mean())

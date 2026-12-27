@@ -35,7 +35,7 @@ The owner runs stage 1, the free data test (`tools/check-data.mjs`). Tasks 1-9 n
 - Costs: 0.5% each way. Tax reported separately.
 - Returns use adjusted prices. Traded value uses unadjusted close x volume.
 - A trading day is a date on which more than half of active stocks have a bar.
-- The daily job downloads the last 400 calendar days for every stock; full history weekly.
+- The daily job downloads the last 430 calendar days (more after a long outage) for every stock; full history weekly.
 - The 12-month list is never better than `LIMITED_EVIDENCE`.
 - Picks can never be updated or deleted.
 
@@ -92,7 +92,7 @@ def test_settings_match_design():
     assert HORIZON_DAYS == {"1m": 20, "12m": 252}
     assert (s.top_n, s.min_traded_value, s.liquidity_days) == (10, 10_000_000, 60)
     assert (s.min_traded_share, s.min_history) == (0.95, {"1m": 130, "12m": 252})
-    assert (s.cost_per_side, s.download_days) == (0.005, 400)
+    assert (s.cost_per_side, s.download_days) == (0.005, 430)
     assert s.price_limit == 0.10 and s.price_limit_min_pkr == 1.0
     for weights in s.weights.values():
         assert sum(weights.values()) == pytest.approx(1.0)
@@ -380,7 +380,7 @@ Migration rules:
 
 **Files:** Create `docs/05-backtest-report.md`
 
-- [ ] **Step 1:** The owner creates a free Supabase project, turns off public sign-up, and puts the database address in `.env`. Check current free-tier limits first.
+- [ ] **Step 1:** The owner creates a free Supabase project, and puts the database address in `.env`. Check current free-tier limits first.
 - [ ] **Step 2:** Run `stockexpert history`. Record stock counts, first dates and quality warnings. Compare 10 random stock-days with PSX by hand.
 - [ ] **Step 3:** Count delisted stocks by the year their prices end. If any test year has none, the report must state that results are probably too optimistic.
 - [ ] **Step 4:** Run both backtests once with the design's weights. **Do not adjust weights to improve the result.** Any change becomes a new version, and the report lists every version tried.
@@ -404,6 +404,29 @@ Spec: `07-version-3-rules.md`. These extend the tasks above; where they differ, 
 | 9 | The daily job advances both plans one trading day at a time and saves lists, signal, plans and actions together | missed days are replayed; a second run changes nothing |
 
 Built with the website, not here: `holdings` and sell answers, picture reader, `shariah_status`, headlines (their sources' terms must be read first).
+
+## Changes after the code review and the real data check
+
+**Real data (27 December 2026).** The free check passed: 100 of 100 KSE-100 shares had complete, correct closing prices. But the provider's `adjusted_close` left out many splits and dividends. It was more than 0.5% wrong for 54 of the 100 shares and more than 5% wrong for 16. The program now calculates its own adjusted price from the provider's separate split and dividend lists. After that, one close out of about 24,700 was outside the PSX daily limit (NATF, 10 March 2026).
+
+**Rules added after the review**
+
+- The newest day is used only when at least 80% of the usual number of shares have a price.
+- A day without trading takes its close as open, high and low. Other broken rows are left out with a warning; more than 1% broken rows stops the day.
+- A pick that was bought can never become "not bought", and nothing is decided about a share whose download failed.
+- The day waits when a share that a plan holds or has ordered could not be downloaded.
+- A blocked sale is tried again every day. A sale at the 20-day limit is announced the evening before.
+- After a safety exit, the long plan keeps that place empty until the next review.
+- The long plan starts only when at least 5 sectors are known.
+- The average share holds only shares that could be ranked, chosen again at the plan's own pace.
+- A list published after the market opened is marked `late`.
+- No new prices for more than 5 weekdays is an error.
+
+**Open points before the past-data test (Task 10)**
+
+- The provider says that shares delisted before 2018 have prices only, without splits and dividends. The test period must allow for this.
+- Rights issues are not in the split or dividend lists.
+- The past daily price limits of PSX must be confirmed for the years tested.
 
 ## Testing
 

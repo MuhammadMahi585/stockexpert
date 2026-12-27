@@ -37,6 +37,7 @@ create table ranking_runs (
     as_of date not null,
     horizon text not null,
     model_version text not null,
+    late boolean not null default false, -- published after the opening it was meant for
     created_at timestamptz not null default now(),
     unique (as_of, horizon, model_version),
     foreign key (model_version, horizon) references model_versions (version, horizon)
@@ -110,7 +111,8 @@ create table plan_actions (
     stop double precision,
     price double precision,
     units double precision,
-    net_return double precision
+    net_return double precision,
+    at text check (at in ('open', 'close'))
 );
 create index plan_actions_date on plan_actions (model_version, plan, date);
 

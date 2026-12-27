@@ -33,7 +33,7 @@ class Settings:
     min_traded_share: float = 0.95
     min_history: dict[Horizon, int] = field(default_factory=lambda: {"1m": 130, "12m": 252})
     cost_per_side: float = 0.005
-    download_days: int = 400  # calendar days
+    download_days: int = 430  # calendar days, the same window the past-data test uses
     price_limit: float = 0.10
     # Assumption: check against PSX's circuit-breaker rules before using real data.
     price_limit_min_pkr: float = 1.0

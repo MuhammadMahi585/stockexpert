@@ -5,7 +5,7 @@ from helpers import bars_from
 
 from stockexpert.market import average_index, level_for, market_signal
 from stockexpert.quality import trading_days
-from stockexpert.sample import make_bars
+from stockexpert.sample import make_bars, make_securities
 
 
 def market(*paths):
@@ -48,3 +48,20 @@ def test_future_prices_never_change_the_signal():
     bars = make_bars()
     day = trading_days(bars)[400]
     assert market_signal(bars, day) == market_signal(bars[bars.date <= day], day)
+
+
+def test_impossible_move_does_not_change_the_average_for_good():
+    bars = make_bars(n_symbols=20, n_days=300)
+    bad = bars.copy()
+    row = bad[(bad.symbol == "S003") & (bad.date == trading_days(bars)[150])].index
+    bad.loc[row, "adjusted_close"] *= 100
+    assert average_index(bad).iloc[-1] == pytest.approx(average_index(bars).iloc[-1], rel=0.01)
+
+
+def test_signal_leaves_out_shares_that_hardly_trade():
+    up, down = np.linspace(100, 200, 300), np.linspace(200, 100, 300)
+    bars = market(up, down, down).assign(volume=1_000_000)
+    bars["symbol"] = bars.symbol.map({"S0": "S000", "S1": "S001", "S2": "S002"})
+    bars.loc[bars.symbol != "S000", "volume"] = 10
+    s = market_signal(bars, bars.date.max(), make_securities(3))
+    assert s.level == "invest"

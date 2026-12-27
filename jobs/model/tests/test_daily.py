@@ -14,19 +14,21 @@ DAYS = [d.date() for d in trading_days(BARS)]
 
 
 class Client:
-    def __init__(self, bars=BARS, failing=(), list_fails=False):
+    def __init__(self, bars=BARS, failing=(), list_fails=False, gone=()):
         self.bars, self.failing, self.list_fails = bars, failing, list_fails
-        self.asked = []
+        self.gone, self.asked, self.start = gone, [], None
 
     def list_symbols(self, delisted=False):
         if self.list_fails:
             raise DownloadError("list: status 500")
-        return make_securities(25).drop(columns="sector")
+        listed = make_securities(25).drop(columns="sector")
+        return listed[~listed.symbol.isin(self.gone)]
 
     def get_bars(self, symbol, start):
         self.asked.append(symbol)
+        self.start = start
         if symbol in self.failing:
-            raise DownloadError(f"{symbol}: status 500")
+            raise DownloadError(f"{symbol}: status 500", 500)
         b = self.bars
         return b[(b.symbol == symbol) & (b.date >= pd.Timestamp(start))].reset_index(drop=True)
 
@@ -34,7 +36,8 @@ class Client:
 class MemoryStore:
     """Keeps what the job saves."""
 
-    def __init__(self):
+    def __init__(self, sectors=True):
+        self.sectors = sectors
         self.days, self.jobs, self.results, self.plans = {}, [], [], {}
         self.prices = None
 
@@ -56,7 +59,7 @@ class MemoryStore:
         self.saved = securities
 
     def securities(self):
-        return self.saved.assign(sector=make_securities(25).sector)
+        return self.saved.assign(sector=make_securities(25).sector if self.sectors else None)
 
     def save_prices(self, bars):
         self.prices = bars
@@ -78,9 +81,9 @@ class MemoryStore:
         ]
         return pd.DataFrame(rows, columns=["run_id", "as_of", "horizon", "symbol"])
 
-    def run_symbols(self, run_id):
-        day = list(self.days.values())[run_id // 2]
-        return list(day.lists.values())[run_id % 2].symbol.tolist()
+    def run_symbols(self, run_ids):
+        days = list(self.days.values())
+        return {r: list(days[r // 2].lists.values())[r % 2].symbol.tolist() for r in run_ids}
 
     def save_results(self, results):
         self.results.append(results)
@@ -120,10 +123,10 @@ def test_run_twice(store):
 
 def test_bad_prices_publish_nothing(store):
     bad = BARS.copy()
-    bad.loc[bad.index[-1], "close"] = 0
+    bad.loc[bad.index[::50], "close"] = 0
     assert run_daily(Client(bad), store, DAYS[-1], "v1") == "bad_data"
     assert not store.days and store.prices is None
-    assert "zero" in store.jobs[0]["problems"][0]
+    assert "broken rows" in store.jobs[0]["problems"][0]
 
 
 def test_share_list_cannot_be_downloaded(store):
@@ -176,8 +179,7 @@ def test_missed_days_are_replayed(store):
 
 def test_shares_removed_from_the_list_are_still_downloaded(store):
     run_daily(Client(until(DAYS[-6])), store, DAYS[-6], "v1")
-    client = Client()
-    client.list_symbols = lambda: make_securities(25).drop(columns="sector")[1:]
+    client = Client(gone=["S000"])
     run_daily(client, store, DAYS[-1], "v1")
     assert "S000" in client.asked
 
@@ -188,3 +190,105 @@ def test_unexpected_error_is_recorded_and_raised(store):
         run_daily(Client(), store, DAYS[-1], "v1")
     assert store.jobs[0]["status"] == "error"
     assert store.jobs[0]["problems"] == ["ZeroDivisionError"]
+
+
+# ---- found in review
+def few_today(n):
+    keep = [f"S{i:03d}" for i in range(n)]
+    return BARS[(BARS.date < BARS.date.max()) | BARS.symbol.isin(keep)]
+
+
+def test_half_finished_day_waits_and_is_published_later(store):
+    run_daily(Client(until(DAYS[-2])), store, DAYS[-2], "v1")
+    assert run_daily(Client(few_today(3)), store, DAYS[-1], "v1") == "no_new_day"
+    assert "not complete" in store.jobs[-1]["problems"][0]
+    assert list(store.days) == [DAYS[-2]]
+    assert (store.results[-1].status == "open").all()
+    assert run_daily(Client(), store, DAYS[-1], "v1") == "published"
+
+
+def test_one_broken_row_does_not_stop_the_day(store):
+    bad = BARS.copy()
+    bad.loc[500, "close"] = 0
+    assert run_daily(Client(bad), store, DAYS[-1], "v1") == "published"
+    assert "S001" in store.jobs[0]["problems"][0]
+
+
+def test_failed_download_never_changes_a_pick(store):
+    run_daily(Client(until(DAYS[-5])), store, DAYS[-5], "v1")
+    plan = {s for p in store.plans.values() for s in [*p.positions, *(o.symbol for o in p.orders)]}
+    picked = [s for s in store.open_picks().symbol if s not in plan]
+    symbol = picked[0] if picked else None
+    if symbol is None:  # every pick is also in a plan, so the plans are emptied for this test
+        store.plans, symbol = {}, store.open_picks().symbol[0]
+    assert run_daily(Client(failing=[symbol]), store, DAYS[-1], "v1") == "published"
+    assert symbol not in set(store.results[-1].symbol)
+
+
+def test_day_waits_when_a_plan_share_cannot_be_downloaded(store):
+    run_daily(Client(until(DAYS[-5])), store, DAYS[-5], "v1")
+    symbol = store.plans["long"].orders[0].symbol
+    assert run_daily(Client(failing=[symbol]), store, DAYS[-1], "v1") == "bad_data"
+    assert symbol in store.jobs[-1]["problems"][0]
+    assert store.plans["long"].last_date.date() == DAYS[-5]
+
+
+def test_removed_share_that_the_provider_forgot_does_not_block(store):
+    run_daily(Client(until(DAYS[-5])), store, DAYS[-5], "v1")
+    symbol = store.plans["long"].orders[0].symbol
+    client = Client(gone=[symbol])
+    get = client.get_bars
+
+    def forgotten(s, start):
+        if s == symbol:
+            raise DownloadError(f"{s}: status 404", 404)
+        return get(s, start)
+
+    client.get_bars = forgotten
+    assert run_daily(client, store, DAYS[-1], "v1") == "published"
+    assert symbol not in set(store.results[-1].query("run_id < 2").symbol)
+
+
+def test_old_plan_gets_enough_history(store):
+    run_daily(Client(until(DAYS[-40])), store, DAYS[-40], "v1")
+    client = Client()
+    run_daily(client, store, DAYS[-1], "v1")
+    assert client.start <= DAYS[-40] - timedelta(days=430)
+
+
+def test_list_after_the_opening_is_marked_late(store):
+    client = Client(until(DAYS[-2]))
+    assert run_daily(client, store, DAYS[-2] + timedelta(days=1), "v1") == "published"
+    assert store.days[DAYS[-2]].late is False
+    other = MemoryStore()
+    run_daily(client, other, DAYS[-2] + timedelta(days=1), "v1", after_open=True)
+    assert other.days[DAYS[-2]].late is True
+    assert "late" in " ".join(other.jobs[0]["problems"])
+    today = MemoryStore()
+    run_daily(Client(), today, DAYS[-1], "v1", after_open=True)
+    assert today.days[DAYS[-1]].late is False
+
+
+def test_long_plan_waits_for_sectors():
+    store = MemoryStore(sectors=False)
+    assert run_daily(Client(), store, DAYS[-1], "v1") == "published"
+    assert set(store.plans) == {"short"}
+    assert "sectors" in store.jobs[0]["problems"][0]
+
+
+def test_provider_that_stopped_updating_is_an_error(store):
+    run_daily(Client(), store, DAYS[-1], "v1")
+    assert run_daily(Client(), store, DAYS[-1] + timedelta(days=21), "v1") == "bad_data"
+
+
+def test_average_keeps_shares_that_left_the_market(store):
+    run_daily(Client(until(DAYS[-6])), store, DAYS[-6], "v1")
+    ranked = store.run_symbols([0])[0]
+    client = Client(gone=[ranked[-1]])
+    run_daily(client, store, DAYS[-1], "v1")
+    assert ranked[-1] in client.asked
+
+
+def test_losing_run_does_not_claim_the_list(store):
+    store.publish = lambda *a: False
+    assert run_daily(Client(), store, DAYS[-1], "v1") == "already_done"

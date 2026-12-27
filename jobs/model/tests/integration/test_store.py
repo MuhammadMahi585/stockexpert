@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 
 import pandas as pd
@@ -8,7 +9,7 @@ from helpers import bars_from
 
 from stockexpert.backtest import run_backtest
 from stockexpert.market import market_signal
-from stockexpert.plan import PLANS, Market, PlanState, compare_rules, continue_plan
+from stockexpert.plan import PLANS, Market, Order, PlanState, compare_rules, continue_plan
 from stockexpert.sample import make_bars, make_securities
 from stockexpert.store import Day, Store
 
@@ -128,7 +129,10 @@ def test_open_picks_and_results(dsn, store, day):
     store.publish("v1", day)
     picks = store.open_picks()
     assert len(picks) == 20
-    assert set(store.run_symbols(int(picks.run_id[0]))) == {f"S{i:03d}" for i in range(15)}
+    ranked = store.run_symbols(sorted(set(picks.run_id)))
+    assert len(ranked) == 2
+    assert all(set(r) == {f"S{i:03d}" for i in range(15)} for r in ranked.values())
+    assert store.run_symbols([]) == {}
     first = picks.iloc[0]
     row = {
         "run_id": first.run_id, "symbol": first.symbol, "entry_date": date(2026, 1, 2),
@@ -137,6 +141,9 @@ def test_open_picks_and_results(dsn, store, day):
     }  # fmt: skip
     store.save_results(pd.DataFrame([row]))
     assert len(store.open_picks()) == 20
+    missing = {"entry_date": None, "entry_price": None, "net_return": None}
+    store.save_results(pd.DataFrame([row | missing | {"status": "not_bought"}]))
+    assert query(dsn, "select status, entry_price from pick_results") == [("open", 10.0)]
     store.save_results(pd.DataFrame([row | {"status": "closed", "net_return": 0.03}]))
     assert len(store.open_picks()) == 19
     assert query(dsn, "select status, net_return from pick_results") == [("closed", 0.03)]
@@ -167,3 +174,10 @@ def test_backtest_updates_the_status(dsn, store, day):
         ("1m", "FAILED"),
     ]
     assert count(dsn, "backtests") == 1
+
+
+def test_late_lists_and_closing_orders_are_marked(dsn, store, day):
+    state = replace(day.plans["short"][0], orders=[Order("S001", "sell", "Last day", at="close")])
+    store.publish("v1", replace(day, late=True, plans={"short": (state, [])}))
+    assert query(dsn, "select distinct late from ranking_runs") == [(True,)]
+    assert query(dsn, "select symbol, at from plan_actions") == [("S001", "close")]

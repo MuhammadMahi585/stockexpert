@@ -5,7 +5,7 @@ import json
 import os
 import sys
 from dataclasses import asdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -22,6 +22,7 @@ from stockexpert.quality import trading_days
 from stockexpert.store import Store
 
 PAKISTAN = timezone(timedelta(hours=5))
+OPENING = time(9, 15)
 DATA = Path("data")
 RESULTS = Path("docs/results")
 
@@ -54,8 +55,9 @@ def _sectors(file: Path) -> dict[str, str]:
 
 
 def daily(args) -> None:
-    today = args.today or datetime.now(PAKISTAN).date()
-    outcome = run_daily(_client(), _store(), today, VERSION)
+    now = datetime.now(PAKISTAN)
+    after_open = args.today is None and now.time() >= OPENING
+    outcome = run_daily(_client(), _store(), args.today or now.date(), VERSION, after_open)
     print(outcome)
     if outcome == "bad_data":
         raise Stop("Nothing was published. The reason is saved in the job_runs table.")
@@ -119,13 +121,13 @@ def backtest(args) -> None:
     if exam:
         _show("Final exam", exam)
     print(f"\nThe {plan}-term plan\n{plans.round(3).to_string(index=False)}\n\nStatus: {status}")
+    if os.environ.get("DATABASE_URL"):
+        store = _store()
+        store.save_backtest(VERSION, exam or main_test, status, plans, exam=bool(exam))
     if exam:
         RESULTS.mkdir(parents=True, exist_ok=True)
         with exam_file.open("x", encoding="utf8") as f:
             json.dump({"status": status, "test": _plain(main_test), "exam": _plain(exam)}, f)
-    if os.environ.get("DATABASE_URL"):
-        store = _store()
-        store.save_backtest(VERSION, exam or main_test, status, plans, exam=bool(exam))
 
 
 def _show(title: str, r: Result) -> None:

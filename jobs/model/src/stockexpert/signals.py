@@ -22,7 +22,9 @@ def compute_signals(
         return p.iloc[-1 - n]
 
     if horizon == "1m":
-        v = past.pivot(index="date", columns="symbol", values="volume")
+        # Counted in today's shares, so a split does not look like more trading.
+        shares = past.assign(shares=past.volume * past.close / past.adjusted_close)
+        v = shares.pivot(index="date", columns="symbol", values="shares")
         v = v.reindex(index=days, columns=symbols).fillna(0)
         month = p.iloc[-1] / ago(21) - 1
         out = {

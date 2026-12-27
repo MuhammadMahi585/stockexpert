@@ -7,6 +7,8 @@ import pandas as pd
 LARGE_MOVE = 0.15
 MISSING_DAYS = 0.02
 COUNT_DROP = 0.10
+BAD_ROWS = 0.01
+FULL_DAY = 0.8
 PRICES = ["open", "high", "low", "close", "adjusted_close"]
 
 
@@ -31,6 +33,39 @@ def trading_days(bars: pd.DataFrame) -> pd.DatetimeIndex:
     days = count.index.to_numpy()
     listed = first.searchsorted(days, side="right") - last.searchsorted(days, side="left")
     return pd.DatetimeIndex(count.index[count.to_numpy() > listed / 2])
+
+
+def drop_unfinished(bars: pd.DataFrame) -> tuple[pd.DataFrame, list[pd.Timestamp]]:
+    """Leaves out the newest days while far fewer shares than usual have a price."""
+    count = bars.groupby("date").size()
+    dropped = []
+    while len(count) > 1 and count.iloc[-1] < FULL_DAY * count.iloc[-21:-1].median():
+        dropped.append(count.index[-1])
+        count = count.iloc[:-1]
+    return bars[~bars.date.isin(dropped)], dropped
+
+
+def clean(bars: pd.DataFrame) -> tuple[pd.DataFrame, Quality]:
+    """Repairs days without trading and leaves out broken rows."""
+    q = Quality()
+    bars = bars.copy()
+    # Without trades there is no open, high or low, so the close stands in for them.
+    known = (bars.close > 0) & (bars.adjusted_close > 0)
+    ranges = ["open", "high", "low"]
+    broken = ~(bars[ranges] > 0).all(axis=1) | (bars.high < bars.low)
+    quiet = known & broken & (bars.volume == 0)
+    for column in ranges:
+        bars.loc[quiet, column] = bars.close[quiet]
+    bad = (
+        ~known
+        | (broken & ~quiet)
+        | (bars.volume < 0)
+        | bars.duplicated(["symbol", "date"], keep="last")
+    )
+    if bad.any():
+        text = f"{int(bad.sum())} broken rows left out: {_names(bars[bad].symbol.unique())}"
+        (q.errors if bad.mean() > BAD_ROWS else q.warnings).append(text)
+    return bars[~bad].reset_index(drop=True), q
 
 
 def _names(symbols: pd.Index) -> str:

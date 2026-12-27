@@ -32,6 +32,7 @@ class Day:
     lists: Mapping[Horizon, pd.DataFrame]
     signal: MarketSignal | None
     plans: Mapping[str, tuple[PlanState, list[dict]]]
+    late: bool = False  # published after the opening it was meant for
 
 
 def _rows(frame: pd.DataFrame) -> list[tuple]:
@@ -124,9 +125,9 @@ class Store:
             self._add_version(c, version)
             for horizon, ranked in day.lists.items():
                 run = cur.execute(
-                    "insert into ranking_runs (as_of, horizon, model_version) values (%s, %s, %s) "
-                    "on conflict do nothing returning id",
-                    (day.as_of, horizon, version),
+                    "insert into ranking_runs (as_of, horizon, model_version, late) "
+                    "values (%s, %s, %s, %s) on conflict do nothing returning id",
+                    (day.as_of, horizon, version, day.late),
                 ).fetchone()
                 if run is None:
                     c.rollback()
@@ -173,17 +174,17 @@ class Store:
         )
         rows = [
             (t["date"], "trade", t["side"], t["symbol"], t["reason"], None, None, None,
-             t["price"], t["units"], t["net_return"])
+             t["price"], t["units"], t["net_return"], None)
             for t in trades
         ] + [
             (as_of, "order", o.side, o.symbol, o.reason, o.amount, o.limit, o.stop,
-             None, None, None)
+             None, None, None, o.at)
             for o in state.orders
         ]  # fmt: skip
         cur.executemany(
             "insert into plan_actions (model_version, plan, date, kind, side, symbol, reason, "
-            "amount, price_limit, stop, price, units, net_return) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "amount, price_limit, stop, price, units, net_return, at) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             [(version, plan, *row) for row in rows],
         )
 
@@ -208,9 +209,11 @@ class Store:
             "where x.status is null or x.status = 'open' order by r.as_of, p.run_id, p.rank"
         )
 
-    def run_symbols(self, run_id: int) -> list[str]:
-        sql = "select symbol from rankings where run_id = %s order by symbol"
-        return self._frame(sql, (run_id,)).symbol.tolist()
+    def run_symbols(self, run_ids: list[int]) -> dict[int, list[str]]:
+        """Every share that was ranked in each run."""
+        sql = "select run_id, symbol from rankings where run_id = any(%s) order by run_id, symbol"
+        ranked = self._frame(sql, ([int(r) for r in run_ids],))
+        return ranked.groupby("run_id").symbol.agg(list).to_dict()
 
     def save_results(self, results: pd.DataFrame) -> None:
         names = ", ".join(RESULT_COLUMNS)
@@ -219,7 +222,10 @@ class Store:
         with self._connect() as c, c.cursor() as cur:
             cur.executemany(
                 f"insert into pick_results ({names}) values ({places}) "  # noqa: S608
-                f"on conflict (run_id, symbol) do update set {changes}, updated_at = now()",
+                f"on conflict (run_id, symbol) do update set {changes}, updated_at = now() "
+                # A share that was bought can never become "not bought" later.
+                "where not (excluded.status = 'not_bought' "
+                "and pick_results.entry_price is not null)",
                 _rows(results[RESULT_COLUMNS]),
             )
 

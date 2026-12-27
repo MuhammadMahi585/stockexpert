@@ -69,3 +69,18 @@ def test_future_prices_never_change_a_score(horizon):
     assert len(a) == 30
     assert_frame_equal(a, b)
     assert_frame_equal(a, c)
+
+
+def test_split_does_not_look_like_more_trading():
+    bars = make_bars(n_symbols=10, n_days=450)
+    day = trading_days(bars)[400]
+    split = trading_days(bars)[390]
+    own = bars.symbol == "S003"
+    after = bars.copy()
+    after.loc[own & (bars.date >= split), "volume"] *= 5
+    after.loc[own & (bars.date < split), "adjusted_close"] /= 5
+    after.loc[own & (bars.date >= split), ["open", "high", "low", "close", "adjusted_close"]] /= 5
+    before = compute_signals(bars, day, ["S001", "S003"], "1m")
+    assert compute_signals(after, day, ["S001", "S003"], "1m").vol_trend["S003"] == pytest.approx(
+        before.vol_trend["S003"], rel=1e-3
+    )

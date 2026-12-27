@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from stockexpert.quality import check_bars, trading_days
+from stockexpert.quality import check_bars, clean, drop_unfinished, trading_days
 from stockexpert.sample import make_bars
 
 
@@ -74,3 +74,37 @@ def test_removed_companies_do_not_hide_later_days(bars):
 
 def test_no_trading_days_without_prices(bars):
     assert len(trading_days(bars.iloc[:0])) == 0
+
+
+# ---- repairing the provider's rows
+@pytest.mark.parametrize("empty", [0, float("nan")])
+def test_day_without_trading_gets_the_close_as_its_prices(bars, empty):
+    bars.loc[100, ["open", "high", "low", "volume"]] = [empty, empty, empty, 0]
+    fixed, q = clean(bars)
+    assert q.ok and q.warnings == [] and len(fixed) == len(bars)
+    assert (fixed.loc[100, ["open", "high", "low"]] == bars.close[100]).all()
+    assert check_bars(fixed, None).ok
+
+
+def test_one_bad_row_is_left_out_with_a_warning(bars):
+    bars.loc[100, "close"] = 0
+    bars = pd.concat([bars, bars.iloc[[5]]])
+    fixed, q = clean(bars)
+    assert q.ok and "S000" in q.warnings[0]
+    assert len(fixed) == 600 * 30 - 1
+    assert check_bars(fixed, None).ok
+
+
+def test_many_bad_rows_are_an_error(bars):
+    bars.loc[bars.index[::50], "close"] = 0
+    assert not clean(bars)[1].ok
+
+
+def test_unfinished_last_day_is_not_used(bars):
+    last = bars.date.max()
+    few = bars[(bars.date < last) | bars.symbol.isin(["S000", "S001", "S002"])]
+    fixed, dropped = drop_unfinished(few)
+    assert dropped == [last]
+    assert fixed.date.max() == trading_days(bars)[-2]
+    assert drop_unfinished(bars)[1] == []
+    assert drop_unfinished(bars[(bars.date < last) | bars.symbol.ne("S000")])[1] == []

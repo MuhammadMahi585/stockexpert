@@ -9,7 +9,7 @@ import pandas as pd
 from stockexpert.config import SETTINGS
 from stockexpert.daily import BadData, download
 from stockexpert.eodhd import EodhdClient
-from stockexpert.quality import check_bars
+from stockexpert.quality import check_bars, clean, drop_unfinished
 
 BUCKET = "prices"
 
@@ -20,12 +20,15 @@ def fetch(client: EodhdClient, start: date) -> tuple[pd.DataFrame, pd.DataFrame,
         [client.list_symbols(), client.list_symbols(delisted=True)], ignore_index=True
     ).drop_duplicates("symbol")
     ordinary = listed.symbol[listed.type == SETTINGS.ordinary_type]
-    bars, failed = download(client, sorted(ordinary), start)
+    left = set(listed.symbol[~listed.active])
+    bars, failed = download(client, sorted(ordinary), start, gone=left)
+    bars, repaired = clean(bars[bars.date <= pd.Timestamp(date.today())])
+    bars, _ = drop_unfinished(bars)
     quality = check_bars(bars, None)
-    if not quality.ok:
-        raise BadData("; ".join(quality.errors))
+    if errors := repaired.errors + quality.errors:
+        raise BadData("; ".join(errors))
     missing = [f"not downloaded: {', '.join(failed)}"] if failed else []
-    return bars, listed, missing + quality.warnings
+    return bars, listed, missing + repaired.warnings + quality.warnings
 
 
 def upload(file: Path, url: str, key: str, http: httpx.Client | None = None) -> None:

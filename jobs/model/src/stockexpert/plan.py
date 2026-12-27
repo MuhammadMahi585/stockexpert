@@ -11,7 +11,7 @@ from typing import Literal
 import pandas as pd
 
 from stockexpert.config import SETTINGS, Horizon
-from stockexpert.market import MarketSignal, average_index, market_signal
+from stockexpert.market import MarketSignal, market_signal
 from stockexpert.quality import trading_days
 from stockexpert.ranking import daily_moves, rank_stocks
 from stockexpert.trading import SILENT_DAYS, locked_days, net_return
@@ -57,6 +57,8 @@ class Order:
     limit: float = 0.0  # highest opening price to pay
     stop: float | None = None
     close: float = 0.0  # price when the order was made
+    price_date: str = ""  # the day of that price
+    at: Literal["open", "close"] = "open"
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,7 @@ class Position:
     parts: int
     weight: float
     silent: int = 0
+    price_date: str = ""  # the day of `price`
 
 
 @dataclass(frozen=True)
@@ -82,6 +85,7 @@ class PlanState:
     days: int = 0
     last_date: pd.Timestamp | None = None
     orders: list[Order] = field(default_factory=list)
+    resting: int = 0  # places kept empty until the next review, after a safety exit
 
     @property
     def value(self) -> float:
@@ -123,6 +127,10 @@ class Market:
     def prices(self, day: pd.Timestamp) -> pd.DataFrame:
         return self._rows[day]
 
+    def price(self, symbol: str, day: pd.Timestamp) -> float | None:
+        rows = self._rows.get(day)
+        return float(rows.close[symbol]) if rows is not None and symbol in rows.index else None
+
     def window(self, day: pd.Timestamp) -> pd.DataFrame:
         """The last 430 days up to `day`: enough for every signal, and much faster to search."""
         dates = self._by_date.date
@@ -138,7 +146,7 @@ class Market:
 
     def signal(self, day: pd.Timestamp) -> MarketSignal | None:
         if day not in self._signals:
-            self._signals[day] = market_signal(self.window(day), day)
+            self._signals[day] = market_signal(self.window(day), day, self.securities)
         return self._signals[day]
 
 
@@ -151,30 +159,53 @@ def stop_fraction(bars: pd.DataFrame, as_of: pd.Timestamp, symbols: list[str]) -
 
 def decide(state: PlanState, market: Market, day: pd.Timestamp, rules: PlanRules) -> list[Order]:
     """What to do at the next opening, decided after the close of `day`."""
-    orders: list[Order] = []
+    # A sale that could not be carried out is tried again.
+    orders = [o for o in state.orders if o.side == "sell" and o.symbol in state.positions]
     since_review = state.days % rules.review_days if rules.review_days else 0
     review = rules.review_days and since_review == 0 and state.days > 0
-    if review and state.positions:
-        keep = set(market.ranked(day, rules.horizon).symbol[: rules.keep_rank])
+    leaving = {o.symbol for o in orders}
+    # Without any ranking there is no reason to sell.
+    if review and state.positions and len(ranked := market.ranked(day, rules.horizon)):
+        keep = set(ranked.symbol[: rules.keep_rank]) | leaving
         orders += [
-            Order(s, "sell", f"No longer in the top {rules.keep_rank}", close=p.price)
+            Order(
+                s,
+                "sell",
+                f"No longer in the top {rules.keep_rank}",
+                close=p.price,
+                price_date=p.price_date,
+            )
             for s, p in state.positions.items()
             if s not in keep
         ]
-    leaving = {o.symbol for o in orders}
+        leaving = {o.symbol for o in orders}
     staying = [p for s, p in state.positions.items() if s not in leaving]
     for p in staying:
+        if p.days_held >= rules.hold_days - 1:
+            text = f"Held for {rules.hold_days} trading days"
+            orders.append(
+                Order(p.symbol, "sell", text, close=p.price, price_date=p.price_date, at="close")
+            )
         if p.parts < rules.parts and p.days_held >= rules.part_days * p.parts:
             text = f"Part {p.parts + 1} of {rules.parts}"
             limit = p.price * (1 + rules.max_gap)
             orders.append(
-                Order(p.symbol, "buy", text, p.weight / rules.parts, limit, p.stop, p.price)
+                Order(
+                    p.symbol,
+                    "buy",
+                    text,
+                    p.weight / rules.parts,
+                    limit,
+                    p.stop,
+                    p.price,
+                    p.price_date,
+                )
             )
 
     size = 1.0
     if rules.use_signal and (signal := market.signal(day)):
         size = SIGNAL_SIZE[signal.level]
-    free = rules.slots - len(staying)
+    free = rules.slots - len(staying) - state.resting
     filling = not rules.review_days or since_review < rules.fill_days
     if free <= 0 or not filling or size == 0:
         return orders
@@ -203,7 +234,7 @@ def decide(state: PlanState, market: Market, day: pd.Timestamp, rules: PlanRules
         orders.append(
             Order(
                 s, "buy", "New share", weight * size / rules.parts,
-                price * (1 + rules.max_gap), stop, price,
+                price * (1 + rules.max_gap), stop, price, day.date().isoformat(),
             )
         )  # fmt: skip
     return orders
@@ -222,6 +253,7 @@ def advance(
     held = dict(state.positions)
     cooling = {s: n - 1 for s, n in state.cooling.items() if n > 1}
     trades: list[dict] = []
+    resting = state.resting
     date = day.date().isoformat()
 
     def sell(p: Position, price: float, reason: str) -> None:
@@ -242,14 +274,17 @@ def advance(
         row = rows.loc[symbol]
         return row if row.volume > 0 else None
 
-    for o in state.orders:
+    sales = [o for o in state.orders if o.side == "sell" and o.at == "open"]
+    for o in sales:
         row = trading(o.symbol)
-        if o.side == "sell" and o.symbol in held and row is not None and not row.open_down:
+        if o.symbol in held and row is not None and not row.open_down:
             sell(held[o.symbol], float(row.open), o.reason)
     for o in state.orders:
         row = trading(o.symbol)
         if o.side != "buy" or row is None or row.open_up or row.open > o.limit * (1 + 1e-9):
             continue
+        if o.symbol not in held and len(held) >= rules.slots:
+            continue  # a sale was blocked, so there is no free place
         spend = min(o.amount * value, cash)
         if spend <= DUST:
             continue
@@ -263,7 +298,7 @@ def advance(
         else:
             weight = o.amount * rules.parts
             held[o.symbol] = Position(
-                o.symbol, units, price, date, o.stop, price, price, 0, 1, weight
+                o.symbol, units, price, date, o.stop, price, price, 0, 1, weight, 0, date
             )
         trades.append(
             {
@@ -290,11 +325,19 @@ def advance(
             sell(p, min(level, float(row.open)), reason)
             if rules.cooling_days and rules.use_stop:
                 cooling[s] = rules.cooling_days
+            elif rules.review_days:
+                resting += 1
         elif p.days_held >= rules.hold_days and not row.close_down:
             sell(p, float(row.close), f"Held for {rules.hold_days} trading days")
         else:
-            held[s] = replace(p, high=max(p.high, float(row.high)), price=float(row.close))
-    after = PlanState(max(cash, 0.0), held, cooling, state.days + 1, day, [])
+            held[s] = replace(
+                p, high=max(p.high, float(row.high)), price=float(row.close), price_date=date
+            )
+    days = state.days + 1
+    if rules.review_days and days % rules.review_days == 0:
+        resting = 0
+    blocked = [o for o in sales if o.symbol in held]
+    after = PlanState(max(cash, 0.0), held, cooling, days, day, blocked, resting)
     return after, trades
 
 
@@ -305,21 +348,22 @@ def rebase(state: PlanState, market: Market) -> PlanState:
     """
     if state.last_date is None or state.last_date not in market.days:
         return state
-    close = market.prices(state.last_date).close
 
-    def factor(symbol: str, saved: float) -> float:
-        return float(close[symbol]) / saved if symbol in close.index and saved else 1.0
+    def factor(symbol: str, saved: float, date: str) -> float:
+        """The same day's price now, compared with the saved one."""
+        now = market.price(symbol, pd.Timestamp(date) if date else state.last_date)
+        return now / saved if now and saved else 1.0
 
     positions = {}
     for s, p in state.positions.items():
-        k = factor(s, p.price) if p.silent == 0 else 1.0
+        k = factor(s, p.price, p.price_date)
         positions[s] = replace(
             p, units=p.units / k, entry_price=p.entry_price * k, high=p.high * k, price=p.price * k
         )
     orders = [
         replace(o, limit=o.limit * k, close=o.close * k)
         for o in state.orders
-        for k in [factor(o.symbol, o.close)]
+        for k in [factor(o.symbol, o.close, o.price_date)]
     ]
     return replace(state, positions=positions, orders=orders)
 
@@ -341,6 +385,25 @@ def continue_plan(
         trades += done
         values[day] = state.value
     return state, trades, pd.Series(values)
+
+
+def average_share(
+    market: Market, horizon: Horizon, start: pd.Timestamp, end: pd.Timestamp, every: int
+) -> pd.Series:
+    """Equal money in every share that could be ranked, chosen again after `every` days.
+
+    It starts at 1 and pays no costs.
+    """
+    days = market.days[(market.days >= start) & (market.days <= end)]
+    bars = market.bars[(market.bars.date >= start) & (market.bars.date <= end)]
+    prices = bars.pivot(index="date", columns="symbol", values="adjusted_close")
+    prices = prices.reindex(days).ffill()
+    out = pd.Series(1.0, index=days)
+    for i in range(0, len(days) - 1, every):
+        part = prices.loc[days[i : i + every + 1], market.ranked(days[i], horizon).symbol]
+        growth = (part / part.iloc[0]).mean(axis=1) if part.shape[1] else 1.0
+        out.iloc[i : i + every + 1] = out.iloc[i] * growth
+    return out
 
 
 @dataclass
@@ -367,8 +430,9 @@ def run_plan(
 ) -> PlanResult:
     state, _, _ = continue_plan(PlanState(), market, rules, start)
     _, trades, equity = continue_plan(state, market, rules, end)
-    average = average_index(market.bars[market.bars.date <= end])
-    return PlanResult(equity, average[average.index >= start], pd.DataFrame(trades))
+    every = rules.review_days or rules.hold_days
+    average = average_share(market, rules.horizon, start, end, every)
+    return PlanResult(equity, average, pd.DataFrame(trades))
 
 
 def compare_rules(

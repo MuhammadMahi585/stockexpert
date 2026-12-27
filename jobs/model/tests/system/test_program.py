@@ -40,6 +40,8 @@ def server():
                 return self.reply(
                     200, [{"Code": n, "Name": n, "Type": "Common Stock"} for n in names]
                 )
+            if "/splits/" in url.path or "/div/" in url.path:
+                return self.reply(200, [])
             own = rows[url.path.split("/")[-1].removesuffix(".KAR")]
             own = own[(own.date >= q["from"][0]) & (own.date <= state["until"])]
             return self.reply(200, own[COLUMNS[1:]].to_dict("records"))

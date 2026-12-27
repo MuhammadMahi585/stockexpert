@@ -6,9 +6,11 @@ from typing import Literal
 import pandas as pd
 
 from stockexpert.quality import trading_days
+from stockexpert.universe import eligible
 
 Level = Literal["invest", "slow", "wait"]
 MIN_HISTORY = 200
+IMPOSSIBLE = 0.5  # PSX limits stop a real price from moving this much in a day
 
 
 @dataclass(frozen=True)
@@ -29,13 +31,22 @@ def _prices(bars: pd.DataFrame) -> pd.DataFrame:
 
 def average_index(bars: pd.DataFrame) -> pd.Series:
     """The average share, starting at 100: every share's daily move counts equally."""
-    moves = _prices(bars).pct_change(fill_method=None).mean(axis=1).fillna(0)
+    moves = _prices(bars).pct_change(fill_method=None)
+    moves = moves.where(moves.abs() <= IMPOSSIBLE).mean(axis=1).fillna(0)
     return 100 * (1 + moves).cumprod()
 
 
-def market_signal(bars: pd.DataFrame, as_of: pd.Timestamp) -> MarketSignal | None:
-    """None when there is too little history to judge."""
+def market_signal(
+    bars: pd.DataFrame, as_of: pd.Timestamp, securities: pd.DataFrame | None = None
+) -> MarketSignal | None:
+    """None when there is too little history to judge.
+
+    With `securities`, only shares that trade enough to be ranked are counted.
+    """
     past = bars[(bars.date <= as_of) & (bars.date > as_of - pd.Timedelta(days=430))]
+    if securities is not None:
+        ok = eligible(past, securities, as_of, "1m").eligible
+        past = past[past.symbol.isin(ok.index[ok])]
     p = _prices(past)
     if len(p) < MIN_HISTORY:
         return None
