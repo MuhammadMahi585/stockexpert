@@ -84,3 +84,22 @@ The signal is used only if it improves the past-data test after costs.
 Stop losses often reduce returns in strategies that follow trends, because shares are sold just before they recover. The test must show whether they help here.
 
 **Sector is now required**, for the long-term limit. EODHD has not been confirmed to supply it for PSX. Without it, a sector list is kept by hand.
+
+## Dividends page (added 27 December 2026)
+
+**Question it answers:** which shares pay me while I hold them for years, and how much could that be?
+
+| Part of the score | Points | Full points when |
+|---|---|---|
+| How much it paid | 45 | Dividends of the last 12 months are 15% or more of today's price |
+| How regularly | 25 | Four payments in 12 months |
+| The price | 30 | The price is at or above its 200-day average; none at 20% below |
+
+- Only shares that trade enough are ranked. A share that paid once is shown separately with a warning.
+- Income is estimated two ways: the same payments again, and half of them. Amounts are before tax.
+- More than two banks in the ten best gives a warning.
+- The rule is **not tested**. It gets the label "Not tested yet" until years of past dividends are available.
+- It does not know profit, debt or how safe the dividend is.
+- It is a list to look at. It does not change the long-term plan.
+
+Code: `jobs/model/src/stockexpert/dividends.py`. `tools/make-dividends.py` builds `data/preview.html` with real numbers; that file stays private.

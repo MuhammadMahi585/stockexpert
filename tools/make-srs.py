@@ -121,13 +121,15 @@ body = "".join([
     h1("3", "Functional requirements"),
     h2("3.1", "Sign-in"),
     reqs("FR-SIGN", [
-        ("The owner signs in with an email and password. There is no public sign-up.", M, "Try to sign up; it must fail"),
+        ("The owner signs in with an email and password.", M, "Browser test"),
+        ("The owner can create the account on a sign-up page. Every other email address is refused.", M, "Sign up with another address; it must fail"),
+        ("The owner can choose a new password through a link sent by email. The page never says whether an address has an account.", M, "Browser test with a known and an unknown address"),
         ("Every page except Sign in, and every API address, refuses anyone who is not the owner.", M, "Automated test with no user and with another user"),
         ("The owner can sign out from every page.", M, "Browser test"),
     ]),
     h2("3.2", "Data collection and checks"),
     reqs("FR-DATA", [
-        ("Download the last 400 days of prices for every share each trading day at 21:00 Pakistan time, and try again the next morning if needed.", M, "Job test with a fake data source"),
+        ("Download the last 430 days of prices, splits and dividends for every share each trading day at 21:00 Pakistan time, and try again the next morning if needed.", M, "Job test with a fake data source"),
         ("Download the full price history once a week and keep it as a private compressed file.", M, "Job test"),
         ("Check for missing days, duplicates, zero or negative prices, a high below a low, moves larger than the price limit, and sudden falls in the number of shares.", M, "One test for each fault"),
         ("Treat an error message returned in place of prices as a failed download.", M, "Automated test"),
@@ -220,6 +222,14 @@ body = "".join([
     reqs("FR-SYS", [
         ("Show the last job’s time, result, data date, problems and the shares left out, with reasons.", M, "Browser test"),
         ("Send an alert through GitHub when a job fails.", M, "Make a job fail on purpose"),
+    ]),
+    h2("3.12", "Dividends"),
+    reqs("FR-DIV", [
+        ("List the ten best shares for long-term dividends, using what each share paid in the last 12 months, how regularly it paid, and its price against its 200-day average.", M, "Tests with worked examples"),
+        ("Leave a share that paid only once out of the ranking and show it separately with a warning.", M, "Automated test"),
+        ("For an amount of money, show the income in a year if the payments repeat and if they halve, before tax.", M, "Change the amount in the browser"),
+        ("Warn when more than two of the ten shares are banks.", S, "Browser test"),
+        ("Show the label Not tested yet until the rule has been tested on years of past dividends.", M, "Inspection"),
     ]),
 
     h1("4", "External interfaces"),
