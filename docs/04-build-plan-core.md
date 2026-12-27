@@ -24,7 +24,7 @@ The design covers several separate pieces, so each gets its own plan.
 
 The owner runs stage 1, the free data test (`tools/check-data.mjs`). Tasks 1-9 need only made-up data. **Task 10 needs a PASS and a paid month.**
 
-**Progress:** Tasks 1 and 2 are done. Tasks 3 and 4 can be built as written. Tasks 5 to 9 must first be updated for `07-version-3-rules.md`, once it is approved.
+**Progress:** Tasks 1 and 2 are done. Tasks 3 and 4 can be built as written. Tasks 5 to 9 include the approved version 3 additions listed under "Version 3 additions".
 
 ## Global Constraints
 
@@ -387,6 +387,32 @@ Migration rules:
 - [ ] **Step 5:** Fix the version, then run the final exam once.
 - [ ] **Step 6:** Write the report: yearly results, all comparisons, status, warnings and a clear recommendation.
 - [ ] **Step 7:** Stop. The owner decides: continue with predictions, or switch to a plain screener.
+
+## Version 3 additions
+
+Spec: `07-version-3-rules.md`. These extend the tasks above; where they differ, these win.
+
+| Task | Addition | Tests that prove it |
+|---|---|---|
+| 4 | `securities` gains `sector`; a missing sector is `Unknown` | long list treats `Unknown` as one sector |
+| 5 | `rank_stocks` gains `caution`, the weakest signal as plain text. `locked_days` gains `open_down` | weakest signal is named |
+| 5b | `market.py`: `average_index(bars) -> Series`, `market_signal(bars, as_of) -> MarketSignal | None` with `level` (`invest`, `slow`, `wait`), `good` and `checks`. None under 200 days of history | every count from 0 to 5; future prices ignored |
+| 7b | `plan.py`: `PlanRules` (`SHORT`, `LONG`), `PlanState`, `decide`, `advance`, `run_plan`. One engine for the past-data test and the daily job, so what is tested is what is shown | stop, gap down, locked at limit, skipped high opening, time limit, cooling off, halved and stopped buying, three-part buying, review, 25% exit, sector limit, cash never negative, no future prices |
+| 7c | `compare_rules(bars, securities, plan) -> DataFrame`: each plan with and without stops and the market signal, against the average share | one row for each variant; a rule is kept only if return after costs is higher |
+| 7 | If the short plan does not beat the average share, status is at most `NOT_YET_PROVEN` | one test |
+| 8 | Tables `plan_states`, `plan_actions`, `market_signals` with the same access rules | same access tests |
+| 9 | The daily job advances both plans one trading day at a time and saves lists, signal, plans and actions together | missed days are replayed; a second run changes nothing |
+
+Built with the website, not here: `holdings` and sell answers, picture reader, `shariah_status`, headlines (their sources' terms must be read first).
+
+## Testing
+
+| Kind | What it covers | Where |
+|---|---|---|
+| Unit | Each module alone | `tests/test_*.py` |
+| Integration | Real database: access rules, publishing, daily job writing to it | `tests/integration/` |
+| System | The whole program from the command line with a fake price server: download, publish, second run, holiday, broken data | `tests/system/` |
+| User | Steps the owner follows on the finished screens | `docs/08-user-test.md` |
 
 ## Design coverage
 

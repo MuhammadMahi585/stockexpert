@@ -1,6 +1,6 @@
 # Version 3: new rules
 
-Status: **waiting for approval.** Date: 27 December 2026.
+Status: **approved.** Date: 27 December 2026.
 Preview: `design/screens-v3.html`. Every company, price and headline in it is made up.
 Every number below is a starting assumption. None has been tested on real PSX data.
 
@@ -24,6 +24,8 @@ Every number below is a starting assumption. None has been tested on real PSX da
 - Stop loss: 4% to 12% below the buying price, wider for shares that move more.
 - Money per share: 10% at most, and less for risky shares, so that a stop costs about 1% of the plan.
 - Sell at the stop loss or after 20 trading days, whichever comes first. Replace a sold share with the best one not owned.
+- Stop distance: 3 times the share's normal daily move over 60 days, kept between 4% and 12%.
+- A share sold at its stop is not bought again for 20 trading days.
 - A stop loss is not a guaranteed price. At a daily price limit there may be no buyer.
 
 ## Long-term plan, 2 to 3 years
@@ -31,6 +33,7 @@ Every number below is a starting assumption. None has been tested on real PSX da
 - 10 shares with 10% each, and at most 2 from one sector. This gives at least 5 sectors.
 - Buy in three equal parts, about 4 weeks apart.
 - Review every 3 months. Sell a share that is outside the top 30.
+- A place freed by a safety exit stays in cash until the next review.
 - Safety exit: 25% below the highest price since buying.
 - Sell after 3 years at most (756 trading days).
 - Status is never better than `LIMITED_EVIDENCE`. Prices alone say nothing about profit, debt or value, and few separate 3-year periods exist to test.
@@ -40,7 +43,7 @@ Every number below is a starting assumption. None has been tested on real PSX da
 - The owner adds a picture. Reading it must be free: a text reader inside the browser (Tesseract.js is the first choice), not a paid AI service.
 - The picture is never uploaded. The owner checks and corrects every number before any answer is used.
 - Highest price and days held are not in most broker screenshots. The owner enters the buying date, and the app calculates both.
-- Answers follow the two plans' rules in this order: stop loss, time limit, rank (long term), too much in one share (only with 8 or more shares).
+- Answers follow the two plans' rules in this order: stop loss, time limit, rank (long term), too much in one share (more than 12.5% of the total, only with 8 or more shares; sell back to 10%).
 - Sell all, except for "too much in one share", which sells only the extra.
 - Reading accuracy must be tested on the owner's own broker screenshots. If it is poor, the owner types the numbers.
 

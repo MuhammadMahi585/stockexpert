@@ -1,7 +1,7 @@
 # StockExpert: design
 
 Date: 27 December 2026. Status: **approved 27 December 2026**.
-**Proposed change, not yet approved:** `07-version-3-rules.md` adds stop losses, a 2 to 3 year plan, a portfolio page and a news page.
+**Approved addition:** `07-version-3-rules.md` adds stop losses, a 2 to 3 year plan, a portfolio page and a news page.
 Items marked *(my call)* are starting assumptions. Change any of them.
 
 ## 1. Purpose
@@ -28,7 +28,7 @@ The rankings support the owner's own research. They do not promise growth.
 - Real-time or intraday prices
 - Placing trades or connecting to a broker
 - Company financials (possible later, separate USD 59.99/month plan)
-- News or social-media analysis
+- News that changes a ranking or a trade. Headlines are shown for information only
 
 ### It has failed if
 
