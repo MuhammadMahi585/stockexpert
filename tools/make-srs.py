@@ -71,8 +71,9 @@ CONTEXT = """<svg viewBox="0 0 680 300" role="img" aria-label="System overview">
 MISSING = [
     (
         "FR-DATA-01, 02, 05<br>FR-RANK-05, FR-SYS-02",
-        "The daily job needs a paid price plan and keys. The free update is used instead",
+        "The full daily job needs a paid price plan and keys. The free update is used instead",
     ),
+    ("FR-DATA-12", "Starts when the project is on GitHub with its two secrets"),
     (
         "FR-DAY-01",
         "Shows whether buying is allowed, but not the date or how many shares to sell and keep",
@@ -236,7 +237,7 @@ body = "".join(
             [24, 76],
         ),
         h2("2.4", "Constraints"),
-        "<ul><li>Price data comes from EODHD. Its personal terms do not allow showing the data to other people without permission.</li><li>PSX and Yahoo pages are not scraped.</li><li>Keys, personal data and downloaded prices are never committed to GitHub.</li><li>Automated tests and pictures use made-up data only.</li><li>Prices are updated only while the website is running.</li><li>Technology: Next.js, Supabase and Python.</li></ul>",
+        "<ul><li>Price data comes from EODHD. Its personal terms do not allow showing the data to other people without permission.</li><li>PSX and Yahoo pages are not scraped.</li><li>Keys, personal data and downloaded prices are never committed to GitHub.</li><li>Automated tests and pictures use made-up data only.</li><li>Free prices are updated by GitHub once its secrets are set, or while the website is running.</li><li>Technology: Next.js, Supabase and Python.</li></ul>",
         h2("2.5", "Assumptions and dependencies"),
         table(
             ["Assumption", "If it is wrong"],
@@ -366,6 +367,12 @@ body = "".join(
                     "Compare shares only on the common day, and show the date of every price.",
                     "Must",
                     "Automated test and reading check",
+                ),
+                (
+                    "Free update from GitHub: collect prices every day and save them in the database, also when the website’s computer is off. Share the 20 requests with the website, and never name a share in a log.",
+                    M,
+                    "Tests with two places and a real database",
+                    OFF,
                 ),
             ],
         ),
@@ -832,7 +839,7 @@ body = "".join(
             [23, 30, 47],
         ),
         h1("5", "Data requirements"),
-        "<p>The first twelve tables belong to the daily job. They are created and tested, and stay empty until the job is switched on. The last two hold accounts and personal data.</p>",
+        "<p>The first twelve tables belong to the full daily job. The free update uses securities, daily_prices, price_events and price_updates; the others stay empty until the full job is switched on. The last two hold accounts and personal data.</p>",
         table(
             ["Table", "Contents"],
             [
@@ -851,12 +858,14 @@ body = "".join(
                     "Every order and trade of each plan. Cannot be changed or deleted",
                 ),
                 ("market_signals", "Date, five check results and signal"),
+                ("price_events", "Dividends and splits of each share"),
+                ("price_updates", "When each share was last asked, and the requests used today"),
                 ("invited_emails", "Addresses that may get an account"),
                 ("profiles", "One row for each person: name, shares and budget"),
             ],
             [28, 72],
         ),
-        "<p>Saved prices, headlines read from feeds and the Shariah list are private files on the computer that runs the website. No portfolio picture is ever stored.</p>",
+        "<p>Headlines read from feeds, the Shariah list and a copy of the prices are private files on the computer that runs the website. No portfolio picture is ever stored.</p>",
         h1("6", "Quality requirements"),
         "<p>Speed values are targets to be measured on the published website.</p>",
         reqs(

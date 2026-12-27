@@ -179,3 +179,18 @@ def test_daily_run_from_files_needs_no_price_service(program, server, dsn, tmp_p
 def test_past_data_test_needs_history(program):
     code, output = program("backtest", "--horizon", "1m")
     assert code == 1 and "stockexpert history" in output and "Traceback" not in output
+
+
+def test_the_cloud_price_job_never_names_a_share(program, dsn):
+    code, output = program("prices")
+    assert code == 1 and "no prices yet" in output
+    with psycopg.connect(dsn) as c:
+        c.execute(
+            "insert into securities (symbol, name, type, active, followed) "
+            "values ('S001', 'S001', 'Common Stock', true, 'index')"
+        )
+    code, output = program("prices", EODHD_API_KEY="WRONG-VALUE")
+    assert code == 1 and "S001" not in output and "WRONG" not in output
+    code, output = program("prices")
+    assert code == 0 and "S001" not in output, output
+    assert query(dsn, "select count(*) from daily_prices")[0][0] > 100

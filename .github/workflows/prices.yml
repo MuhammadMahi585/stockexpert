@@ -1,0 +1,28 @@
+name: Daily prices
+# The free plan: at most 20 requests a day, shared with the website. Needs two secrets, see README.
+on:
+  workflow_dispatch:
+  schedule:
+    # Times are UTC. Pakistan is 5 hours ahead, and closing prices are ready at about 19:00 there.
+    # The later runs do something only when prices came late or the earlier run was missed.
+    - cron: "35 14 * * *" # 19:35, also at weekends, to catch up with the other shares
+    - cron: "5 18 * * *" # 23:05
+    - cron: "35 21 * * *" # 02:35
+permissions:
+  contents: read
+concurrency:
+  group: prices
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --no-dev --project jobs/model
+      - run: uv run --no-sync --project jobs/model stockexpert prices
+        env:
+          EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

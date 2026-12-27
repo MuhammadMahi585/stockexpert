@@ -114,7 +114,7 @@ OVERVIEW = svg(
     box(520, 246, 145, 56, "Saved prices", "private files"),
     arrow("M435 274H517", "saves", 476, 267),
     box(20, 336, 300, 50, "GitHub Actions: tests on every push"),
-    box(365, 336, 300, 50, "GitHub Actions: daily job", "built and tested, not switched on yet"),
+    box(365, 336, 300, 50, "GitHub Actions: daily prices", "asks EODHD and saves in Supabase"),
 )
 
 ER = svg(
@@ -224,6 +224,7 @@ body = "".join([
         ("<code>plan</code>", "The short-term and long-term plans"),
         ("<code>backtest</code>", "Tests rules on past years and decides their status"),
         ("<code>refresh</code>", "Updates saved prices within the free limit"),
+        ("<code>cloud</code>", "Shares the saved prices between GitHub, Supabase and the website"),
         ("<code>store</code>", "The only module that contacts the database"),
         ("<code>daily</code>, <code>history</code>, <code>cli</code>", "The daily job, the full price history and the command line"),
         ("<code>sample</code>", "A made-up market for tests and pictures"),
@@ -258,9 +259,11 @@ body = "".join([
     table(["Table", "What one row holds", "Who can use it"], [
         ("<code>profiles</code>", "One person's name, shares and budget", "Only that person"),
         ("<code>invited_emails</code>", "An address that may get an account", "Nobody through the website"),
-        ("All other tables", "Prices, ranks, picks, plans, tests and job results", "Only the daily job"),
+        ("<code>price_events</code>", "One dividend or split of a share", "Only the price programs"),
+        ("<code>price_updates</code>", "When each share was last asked, and the requests used today", "Only the price programs"),
+        ("All other tables", "Prices, ranks, picks, plans, tests and job results", "Only the price programs and the daily list"),
     ], [26, 44, 30]),
-    p("The tables for ranks and picks are created and tested, but empty: the daily job that fills them is not switched on yet. Today the pages are built from the saved price files."),
+    p("The tables for ranks and picks are created and tested, but empty: the daily list that fills them needs a paid price plan. The pages are built from saved price files, which are kept equal to <code>daily_prices</code> when the database address is set."),
     h2("4.2", "Personal data in <code>profiles</code>"),
     table(["Column", "Type", "Rule"], [
         ("<code>id</code>", "uuid", "The same as the Supabase account. Deleted together with it"),
@@ -439,7 +442,9 @@ body = "".join([
         ("The daily job stops in the middle", "The day is saved completely or not at all"),
         ("The free limit is reached", "Continues the next day with the oldest prices"),
         ("The updater is still running", "A second copy does not start. One run stops after 10 minutes"),
-        ("The website was off for some days", "Missing days are fetched when it starts again"),
+        ("The website and GitHub update at the same time", "A lock in the database lets only one run. Both share the count of 20 requests"),
+        ("Supabase cannot be reached", "The website saves prices on its own computer and sends them later"),
+        ("The website was off for some days", "GitHub keeps collecting. Otherwise missing days are fetched when it starts again"),
         ("A share is missing from the price list", "Shows it without advice instead of guessing"),
     ], [38, 62]),
     p("Messages and logs never contain keys, database addresses or personal data."),
@@ -447,21 +452,22 @@ body = "".join([
     h1("11", "Testing", "on"),
     table(["Kind", "Tests", "What is checked"], [
         ("Unit, Python", "259", "Every rule, with examples calculated by hand and a made-up market"),
-        ("System, Python", "7", "The whole program from download to published list"),
-        ("Integration, database", "41", "Tables, locked records and access rules in a real PostgreSQL"),
+        ("System, Python", "8", "The whole program from download to published list"),
+        ("Integration, database", "53", "Tables, locked records, access rules and shared prices in a real PostgreSQL"),
         ("Website", "84", "Sign-in, attacks, saving, broker files, headlines, prices and the buying plan"),
-        ("<b>Total</b>", "<b>391</b>", ""),
+        ("<b>Total</b>", "<b>404</b>", ""),
     ], [26, 12, 62]),
     p("The security tests run against the finished website with a pretend Supabase, so no real account or email is used. The screens were also checked by hand at 320, 375 and 768 pixels and on a computer. A test plan for real users is in <code>docs/08-user-test.md</code>."),
 
     h1("12", "Build, checks and running"),
     CICD,
     p("Tests run on every push. Libraries are locked to exact versions, so every computer gets the same ones."),
-    p("Today the website runs on one computer. Prices are updated only while it is running. Publishing it needs a server that is always on, email sending for the other people, and permission from EODHD and PSX to show prices to more than one person."),
+    p("Today the website runs on one computer. Prices are updated while it is running, and by GitHub when the two secrets are set. Publishing it needs a server that is always on, email sending for the other people, and permission from EODHD and PSX to show prices to more than one person."),
     table(["Schedule", "What runs", "State"], [
         ("Every 30 minutes", "Price updater, while the website is on", "Working"),
         ("Every hour", "Headlines, while a page is open", "Working"),
-        ("Trading days, 21:00 and 08:00", "Daily job on GitHub", "Built and tested, needs a paid price plan and keys"),
+        ("Every day, 19:35, 23:05 and 02:35", "Daily prices on GitHub, saved in Supabase", "Built and tested, needs two secrets"),
+        ("Trading days, 21:00 and 08:00", "Daily list on GitHub", "Built and tested, needs a paid price plan and keys"),
         ("Saturday, 11:00", "Full price history on GitHub", "Built and tested, needs a paid price plan and keys"),
     ], [32, 36, 32]),
 
@@ -479,7 +485,7 @@ body = "".join([
     p("Each group of requirements in the SRS, and where it is designed. Section 7.3 of the SRS lists every missing point."),
     table(["SRS group", "Design", "State"], [
         ("3.1 Accounts and sign-in", "Sections 5.1 and 9", "Built"),
-        ("3.2 Data collection and checks", "Sections 5.2 and 10", "Built. The daily job is off"),
+        ("3.2 Data collection and checks", "Sections 5.2 and 10", "Built. The GitHub jobs are not switched on"),
         ("3.3 Ranking", "Sections 7.1 and 7.2", "Built"),
         ("3.4 Today", "Section 8", "Partly built"),
         ("3.5 Short-term plan", "Section 7.4", "Mostly built, not tested on past years"),

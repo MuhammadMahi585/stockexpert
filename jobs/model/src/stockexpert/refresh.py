@@ -65,7 +65,7 @@ def write(path: Path, text: str) -> None:
             time.sleep(wait)
 
 
-def _load(path: Path, empty: object) -> object:
+def load(path: Path, empty: object) -> object:
     return json.loads(path.read_text(encoding="utf8")) if path.exists() else empty
 
 
@@ -89,7 +89,7 @@ def _covered(rows: list[dict], fetched: str | None) -> date:
     return max(last, day)
 
 
-def _places(folder: Path) -> dict[str, Path]:
+def places(folder: Path) -> dict[str, Path]:
     """Where each share is saved. Shares outside the KSE-100 are in a folder of their own."""
     files = [*folder.glob("eod-*.json"), *(folder / "own").glob("eod-*.json")]
     return {f.stem.removeprefix("eod-"): f.parent for f in reversed(files)}
@@ -97,10 +97,10 @@ def _places(folder: Path) -> dict[str, Path]:
 
 def common_day(folder: Path, symbols: list[str]) -> date:
     """The newest day for which every share that trades enough has been asked."""
-    state = _load(folder / STATE, {})
+    state = load(folder / STATE, {})
     days = []
     for s in symbols:
-        rows = _load(folder / f"eod-{s}.json", [])
+        rows = load(folder / f"eod-{s}.json", [])
         if _busy(rows):
             days.append(_covered(rows, state.get("fetched", {}).get(s)))
     return min(days)
@@ -113,7 +113,7 @@ class _Used(Exception):
 class Refresher:
     def __init__(self, folder: Path, client: EodhdClient, clock: Callable[[], datetime]):
         self.folder, self.client, self.clock = folder, client, clock
-        self.state = {"fetched": {}, "events": {}} | _load(folder / STATE, {})
+        self.state = {"fetched": {}, "events": {}} | load(folder / STATE, {})
         # Every try counts, also a failed one, because the service counts it too.
         client._http.event_hooks["request"].append(self._count)
 
@@ -136,7 +136,7 @@ class Refresher:
     def _prices(self, symbol: str, place: Path) -> list[dict]:
         """Saves the new prices and returns the new days with the day before them."""
         path = place / f"eod-{symbol}.json"
-        old = _load(path, [])
+        old = load(path, [])
         start = date.fromisoformat(old[-1]["date"]) - timedelta(days=7) if old else date(2000, 1, 1)
         new = self._ask("eod", symbol, str(start))
         for r in new:
@@ -153,17 +153,17 @@ class Refresher:
     def _events(self, symbol: str, place: Path, kinds: tuple[str, ...]) -> None:
         for kind in kinds:
             path = place / f"{kind}-{symbol}.json"
-            save(path, merge(_load(path, []), self._ask(kind, symbol, "2000-01-01")))
+            save(path, merge(load(path, []), self._ask(kind, symbol, "2000-01-01")))
         self.state["events"][symbol] = self.clock().isoformat()
 
     def run(self, watch: list[str]) -> dict:
-        now, places = self.clock(), _places(self.folder)
+        now, saved = self.clock(), places(self.folder)
         target, changed, problem = last_close(now), False, ""
-        rows = {s: _load(p / f"eod-{s}.json", []) for s, p in places.items()}
+        rows = {s: load(p / f"eod-{s}.json", []) for s, p in saved.items()}
         cover = {s: _covered(r, self.state["fetched"].get(s)) for s, r in rows.items()}
-        watch = [s for s in dict.fromkeys(watch) if s in places]
+        watch = [s for s in dict.fromkeys(watch) if s in saved]
         watch.sort(key=lambda s: cover[s])  # nobody waits for ever when people own many shares
-        turn = sorted((s for s in places if s not in watch), key=lambda s: (cover[s], s))
+        turn = sorted((s for s in saved if s not in watch), key=lambda s: (cover[s], s))
         slow = [s for s in turn if not _busy(rows[s])]
         slow = [s for s in slow if now - _ready(cover[s]) > SLOW][:1]
         busy = [s for s in turn if _busy(rows[s])]
@@ -179,7 +179,7 @@ class Refresher:
             for i, s in enumerate(due):
                 if s not in watch and self._used() >= LIMIT - kept:
                     break
-                fresh = self._prices(s, places[s])
+                fresh = self._prices(s, saved[s])
                 changed = changed or bool(fresh)
                 if early and i == 0 and (not fresh or fresh[-1]["date"] != str(target)):
                     self.state["probe"] = now.isoformat()
@@ -189,9 +189,9 @@ class Refresher:
                      if a["close"] and b["open"]), default=0,
                 )  # fmt: skip
                 if drop <= GAP:
-                    self._events(s, places[s], ("div", "splits") if drop <= BIG_GAP else ("div",))
+                    self._events(s, saved[s], ("div", "splits") if drop <= BIG_GAP else ("div",))
             else:
-                changed = self._old_events(now, places, rows, watch + busy) or changed
+                changed = self._old_events(now, saved, rows, watch + busy) or changed
         except _Used:
             pass
         except (DownloadError, KeyError, TypeError, ValueError) as error:
@@ -201,7 +201,7 @@ class Refresher:
         save(self.folder / STATE, self.state)
         return {"changed": changed, "problem": problem, "asked": self.state.get("used", {})}
 
-    def _old_events(self, now: datetime, places: dict, rows: dict, symbols: list[str]) -> bool:
+    def _old_events(self, now: datetime, saved: dict, rows: dict, symbols: list[str]) -> bool:
         """At most two shares a day have their dividend list checked without a reason."""
 
         def checked(s: str) -> datetime:
@@ -211,5 +211,5 @@ class Refresher:
 
         old = sorted((s for s in symbols if now - checked(s) > OLD_EVENTS), key=checked)[:2]
         for s in old:
-            self._events(s, places[s], ("div",))
+            self._events(s, saved[s], ("div",))
         return bool(old)

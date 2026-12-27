@@ -2,6 +2,9 @@
 
 The website runs this every half hour. By hand, from the main folder:
 jobs/model/.venv/Scripts/python tools/update-prices.py
+
+With DATABASE_URL in .env the prices are also kept in Supabase, where the daily job on GitHub
+saves them. Without it, or when Supabase does not answer, they are kept only on this computer.
 """
 
 import json
@@ -12,8 +15,11 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import psycopg
+from stockexpert.cloud import update
 from stockexpert.eodhd import EodhdClient
 from stockexpert.refresh import Refresher
+from stockexpert.store import Store
 
 HOME = Path(__file__).resolve().parent.parent
 DATA = HOME / "data"
@@ -21,14 +27,14 @@ LOCK = DATA / "update.lock"
 PAGE = DATA / "preview.html"
 
 
-def key() -> str:
+def setting(name: str) -> str:
     """Read here and never printed."""
-    if value := os.environ.get("EODHD_API_KEY"):
+    if value := os.environ.get(name):
         return value
     env = HOME / ".env"
     for line in env.read_text(encoding="utf8").splitlines() if env.exists() else []:
-        name, _, value = line.partition("=")
-        if name.strip() == "EODHD_API_KEY":
+        known, _, value = line.partition("=")
+        if known.strip() == name:
             return value.strip().strip("\"'")
     return ""
 
@@ -40,6 +46,21 @@ def owned() -> list[str]:
         return []
 
 
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+def refresh(client: EodhdClient) -> dict | None:
+    folder = DATA / "eodhd"
+    if address := setting("DATABASE_URL"):
+        try:
+            return update(Store(address), client, folder, now, owned())
+        except psycopg.Error as error:
+            # The full message can hold the address, so only the type is shown.
+            print(f"Prices: Supabase could not be used ({type(error).__name__})")
+    return Refresher(folder, client, now).run(owned())
+
+
 def main() -> int:
     if LOCK.exists() and time.time() - LOCK.stat().st_mtime > 1800:
         LOCK.unlink(missing_ok=True)  # left behind when the computer was switched off
@@ -48,14 +69,11 @@ def main() -> int:
     except FileExistsError:
         return 0  # another update is running
     try:
-        if not (secret := key()):
+        if not (secret := setting("EODHD_API_KEY")):
             print("Prices: the EODHD key is missing in .env")
         else:
-            client = EodhdClient(secret)
-            done = Refresher(DATA / "eodhd", client, lambda: datetime.now(UTC)).run(
-                owned()
-            )
-            if done["changed"] or done["problem"]:
+            done = refresh(EodhdClient(secret))
+            if done and (done["changed"] or done["problem"]):
                 print(
                     f"Prices: {'new' if done['changed'] else 'no new'} prices. {done['problem']}"
                 )

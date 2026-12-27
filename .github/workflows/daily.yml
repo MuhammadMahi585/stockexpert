@@ -1,4 +1,6 @@
 name: Daily list
+# Needs a paid price plan. It would use up the free requests, so its schedule does nothing until
+# the repository variable PAID_PRICES is set to true. prices.yml is the job for the free plan.
 on:
   workflow_dispatch:
     inputs:
@@ -18,6 +20,7 @@ concurrency:
   group: daily
 jobs:
   run:
+    if: github.event_name == 'workflow_dispatch' || vars.PAID_PRICES == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

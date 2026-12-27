@@ -4,15 +4,16 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 from dataclasses import asdict
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 import httpx
 import pandas as pd
 import psycopg
 
-from stockexpert import history
+from stockexpert import cloud, history
 from stockexpert.backtest import EXAM_DAYS, Result, decide_status, run_backtest
 from stockexpert.config import SETTINGS, VERSION
 from stockexpert.daily import BadData, run_daily
@@ -70,6 +71,23 @@ def daily(args) -> None:
     print(outcome)
     if outcome == "bad_data":
         raise Stop("Nothing was published. The reason is saved in the job_runs table.")
+
+
+def prices(args) -> None:
+    """The free plan's daily update. Its output never names a share: it could be somebody's own."""
+    store = _store()
+    if not store.followed():
+        raise Stop("Supabase has no prices yet. Run tools/update-prices.py on your computer first.")
+    recent = datetime.now(PAKISTAN).date() - timedelta(days=400)
+    with tempfile.TemporaryDirectory() as folder:
+        done = cloud.update(store, _client(), Path(folder), lambda: datetime.now(UTC), since=recent)
+    if done is None:
+        print("The website is updating prices right now, so there is nothing to do.")
+        return
+    print(f"{'New' if done['changed'] else 'No new'} prices.", end=" ")
+    print(f"{done['asked'].get('n', 0)} of 20 free requests used today.")
+    if done["problem"]:
+        raise Stop("EODHD did not answer as expected. The System page shows the reason.")
 
 
 def full_history(args) -> None:
@@ -162,6 +180,8 @@ def main() -> None:
     c.add_argument("--today", type=date.fromisoformat, help="YYYY-MM-DD, for tests")
     c.add_argument("--files", type=Path, help="folder with closing files instead of EODHD")
     c.set_defaults(run=daily)
+    c = commands.add_parser("prices", help="collect closing prices with the free plan")
+    c.set_defaults(run=prices)
     c = commands.add_parser("history", help="download the full price history")
     c.add_argument("--start", type=date.fromisoformat, default=date(2000, 1, 1))
     c.set_defaults(run=full_history)

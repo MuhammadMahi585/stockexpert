@@ -1,7 +1,9 @@
 """The only file that contacts the database."""
 
 import json
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import date
 
@@ -17,6 +19,7 @@ from stockexpert.ranking import top_picks
 from stockexpert.sample import COLUMNS
 
 YEARS_KEPT = 5
+LOCK = 20261228  # any fixed number: whoever holds it may update prices
 RANK_COLUMNS = ["symbol", "rank", "score", "risk", "reasons", "caution"]
 RESULT_COLUMNS = [
     "run_id", "symbol", "status", "entry_date", "entry_price", "exit_date", "exit_price",
@@ -89,25 +92,123 @@ class Store:
                     unknown.append(symbol)
         return unknown
 
-    def save_prices(self, bars: pd.DataFrame) -> None:
+    @staticmethod
+    def _put_prices(c: psycopg.Connection, rows: Iterable[tuple]) -> None:
+        """Adds rows in the order of COLUMNS. A known day gets the newest values."""
         names = ", ".join(COLUMNS)
         values = ", ".join(COLUMNS[2:])
         fresh = ", ".join(f"excluded.{c}" for c in COLUMNS[2:])
         old = ", ".join(f"daily_prices.{c}" for c in COLUMNS[2:])
+        c.execute("create temp table fresh (like daily_prices including defaults) on commit drop")
+        with c.cursor().copy(f"copy fresh ({names}) from stdin") as copy:
+            for row in rows:
+                copy.write_row(row)
+        c.execute(
+            f"insert into daily_prices ({names}) select {names} from fresh "  # noqa: S608
+            f"on conflict (symbol, date) do update set ({values}) = ({fresh}) "
+            f"where ({old}) is distinct from ({fresh})"
+        )
+
+    def save_prices(self, bars: pd.DataFrame) -> None:
         oldest = bars.date.max() - pd.DateOffset(years=YEARS_KEPT)
+        recent = bars.loc[bars.date >= oldest, COLUMNS].itertuples(index=False)
         with self._connect() as c:
-            c.execute(
-                "create temp table fresh (like daily_prices including defaults) on commit drop"
-            )
-            with c.cursor().copy(f"copy fresh ({names}) from stdin") as copy:
-                for row in bars.loc[bars.date >= oldest, COLUMNS].itertuples(index=False):
-                    copy.write_row((row.symbol, row.date.date(), *row[2:]))
-            c.execute(
-                f"insert into daily_prices ({names}) select {names} from fresh "  # noqa: S608
-                f"on conflict (symbol, date) do update set ({values}) = ({fresh}) "
-                f"where ({old}) is distinct from ({fresh})"
-            )
+            self._put_prices(c, ((row.symbol, row.date.date(), *row[2:]) for row in recent))
             c.execute("delete from daily_prices where date < %s", (oldest.date(),))
+
+    # ---- prices of the free plan, see cloud.py
+    @contextmanager
+    def only_one(self) -> Iterator[bool]:
+        """True while nobody else updates prices. A lost connection frees the place by itself."""
+        with psycopg.connect(self._dsn, prepare_threshold=None, autocommit=True) as c:
+            yield c.execute("select pg_try_advisory_lock(%s)", (LOCK,)).fetchone()[0]
+
+    def price_state(self) -> dict:
+        return self._value("select state from price_updates") or {}
+
+    def followed(self) -> dict[str, str]:
+        sql = "select symbol, followed from securities where followed is not null order by 1"
+        with self._connect() as c:
+            return dict(c.execute(sql).fetchall())
+
+    def owned(self) -> list[str]:
+        """The shares in everybody's portfolio and buying plan."""
+        with self._connect() as c:
+            return [
+                symbol
+                for (symbol,) in c.execute(
+                    "select distinct x->>'sym' from profiles, jsonb_array_elements(shares) x "
+                    "where x->>'sym' is not null union "
+                    "select jsonb_array_elements_text(buying_plan->'s') from profiles "
+                    "where jsonb_typeof(buying_plan->'s') = 'array'"
+                )
+            ]
+
+    def prices(self, symbols: list[str], since: date | None = None) -> dict[str, list[dict]]:
+        """Rows like the ones that EODHD sends."""
+        out = defaultdict(list)
+        if symbols:
+            sql = (
+                f"select {', '.join(COLUMNS)} from daily_prices "  # noqa: S608
+                "where symbol = any(%s) and date >= %s order by symbol, date"
+            )
+            with self._connect() as c:
+                for symbol, day, *rest in c.execute(sql, (symbols, since or date.min)):
+                    out[symbol].append(
+                        {"date": str(day)} | dict(zip(COLUMNS[2:], rest, strict=True))
+                    )
+        return out
+
+    def events(self, symbols: list[str]) -> dict[tuple[str, str], list[dict]]:
+        out = defaultdict(list)
+        if symbols:
+            sql = (
+                "select symbol, kind, details from price_events "
+                "where symbol = any(%s) order by date"
+            )
+            with self._connect() as c:
+                for symbol, kind, details in c.execute(sql, (symbols,)):
+                    out[symbol, kind].append(details)
+        return out
+
+    def save_collected(
+        self,
+        shares: list[tuple],
+        prices: Mapping[str, list[dict]],
+        events: Mapping[tuple[str, str], list[dict]],
+        state: dict,
+    ) -> None:
+        """Everything of one turn, or nothing. `shares`: symbol, name, type, sector, followed."""
+        rows = (
+            (symbol, r["date"], *(r[k] for k in COLUMNS[2:]))
+            for symbol, saved in prices.items()
+            for r in saved
+            # The table refuses a price of 0, and one bad day must not stop the others.
+            if all(r[k] and r[k] > 0 for k in COLUMNS[2:7])
+        )
+        with self._connect() as c, c.cursor() as cur:
+            cur.executemany(
+                "insert into securities (symbol, name, type, active, sector, followed) "
+                "values (%s, %s, %s, true, %s, %s) on conflict (symbol) do update set "
+                "sector = coalesce(securities.sector, excluded.sector), "
+                "followed = excluded.followed",
+                shares,
+            )
+            self._put_prices(c, rows)
+            cur.executemany(
+                "insert into price_events (symbol, kind, date, details) values (%s, %s, %s, %s) "
+                "on conflict (symbol, kind, date) do update set details = excluded.details",
+                [
+                    (symbol, kind, r["date"], Jsonb(r))
+                    for (symbol, kind), saved in events.items()
+                    for r in saved
+                ],
+            )
+            cur.execute(
+                "insert into price_updates (state) values (%s) on conflict (only_row) "
+                "do update set state = excluded.state, updated_at = now()",
+                (Jsonb(state),),
+            )
 
     # ---- publishing
     @staticmethod

@@ -35,7 +35,7 @@ The project follows the full software development life cycle. Each step has some
 | 2. Requirements | Wrote down what the software must do and how each point is checked | [SRS (PDF)](./docs/StockExpert-SRS.pdf) |
 | 3. Design | Drew the user flow, system, database, daily job and CI/CD, then the first screens | [Figma diagrams](https://www.figma.com/board/5oztlzXwetoq2wr4rYStsb), [Figma screens](https://www.figma.com/design/nWjUmlhO05X5h9gWbEjwlD) |
 | 4. Development | Built the model, the website and the database | [Model](./jobs/model), [website](./web), [database](./supabase/migrations) |
-| 5. Testing | 391 automatic tests: unit, system, integration and security | [Tests](#tests), [security test](./docs/10-users-and-security.md) |
+| 5. Testing | 404 automatic tests: unit, system, integration and security | [Tests](#tests), [security test](./docs/10-users-and-security.md) |
 | 6. Design document | Described how the finished software works inside | [SDD (PDF)](./docs/StockExpert-SDD.pdf) |
 | 7. CI/CD | Every push is tested and scanned for secrets and unsafe libraries | [Workflows](./.github/workflows) |
 
@@ -192,8 +192,16 @@ Put these in `.env`. That file is never uploaded to GitHub. Keep it private.
 | `EODHD_API_KEY` | For prices | Closing prices, dividends and splits |
 | `ADMIN_EMAIL` | No | The one account whose portfolio is filled from broker emails |
 | `GMAIL_APP_PASSWORD` | No | Lets the website read those emails |
-| `DATABASE_URL` | Daily job | Address of the database |
-| `SUPABASE_SERVICE_KEY` | Daily job | Saving the full price history |
+| `DATABASE_URL` | Prices in Supabase | Address of the database, from Connect > Session pooler |
+| `SUPABASE_SERVICE_KEY` | Paid price plan | Saving the full price history |
+
+### Daily prices from GitHub
+
+GitHub can collect prices every day and save them in Supabase, also when your computer is off. It is free and shares the 20 daily requests with the website.
+
+1. Put `DATABASE_URL` in `.env` and run `jobs/model/.venv/Scripts/python tools/update-prices.py` once. This copies the saved prices to Supabase.
+2. On GitHub, open Settings > Secrets and variables > Actions and add `EODHD_API_KEY` and `DATABASE_URL`.
+3. Open Actions > Daily prices > Run workflow. After that it runs by itself.
 
 ## Tests
 
@@ -212,8 +220,8 @@ uv run pytest
 | Kind | Tests | What they check |
 | --- | --- | --- |
 | Unit | 259 | Ranks, plans, dividends, prices and data checks |
-| System | 7 | The whole program, from download to finished list. Needs `TEST_DATABASE_URL` too |
-| Integration | 41 | Database rules in a real PostgreSQL. Set `TEST_DATABASE_URL` to run them |
+| System | 8 | The whole program, from download to finished list. Needs `TEST_DATABASE_URL` too |
+| Integration | 53 | Database rules in a real PostgreSQL. Set `TEST_DATABASE_URL` to run them |
 | Website | 84 | Sign-in, attacks, portfolios, headlines and the buying plan |
 
 ## Folders
