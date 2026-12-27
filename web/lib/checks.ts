@@ -29,6 +29,18 @@ export function linkType(value: unknown): "email" | "recovery" | null {
   return value === "email" || value === "recovery" ? value : null;
 }
 
+/** True only for the one address in ADMIN_EMAIL. Supabase has checked that the person owns it. */
+export function isAdmin(address: string | undefined): boolean {
+  const admin = (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase();
+  return admin !== "" && address?.toLowerCase() === admin;
+}
+
+/** True when the request comes from a page of this website. */
+export function sameSite(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  return !!origin && URL.canParse(origin) && new URL(origin).host === request.headers.get("host");
+}
+
 /** The person's shares, or null when anything about them is not as expected. */
 export function cleanShares(raw: string) {
   if (raw.length > 15_000) return null;
@@ -45,7 +57,8 @@ export function cleanShares(raw: string) {
     if (typeof o !== "object" || o === null) return null;
     const { sym, q, avg, hi, d, p } = o as Record<string, unknown>;
     if (typeof sym !== "string" || !/^[A-Z0-9]{1,12}$/.test(sym)) return null;
-    if (![q, avg, hi, d].every(number) || (p !== "short" && p !== "long")) return null;
+    if (![q, avg, hi, d].every(number) || (p !== "short" && p !== "long" && p !== "")) return null;
+    // An empty plan means the person has not chosen one yet.
     clean.push({ sym, q, avg, hi, d, p });
   }
   return clean;

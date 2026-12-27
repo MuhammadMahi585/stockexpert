@@ -194,6 +194,29 @@ def company(s: str) -> dict:
     return row
 
 
+def others() -> list[dict]:
+    """Shares outside the KSE-100 that somebody owns: a price and a stop, but no rank."""
+    own, rows = Saved("not used", http=object()), []
+    folder = SAVED / "own"
+    own._get = lambda path, **_: json.loads(
+        (folder / f"{path.replace('/', '-').removesuffix('.KAR')}.json").read_text(encoding="utf8")
+    )
+    codes = json.loads((SAVED / "active.json").read_text(encoding="utf8"))
+    known = {x["Code"]: tidy(x["Name"]) for x in codes}
+    for s in sorted(p.stem.removeprefix("eod-") for p in folder.glob("eod-*.json")):
+        b, _ = clean(own.get_bars(s, date(2000, 1, 1)))
+        closes = b.set_index("date").adjusted_close.reindex(days).ffill().dropna()
+        if s in symbols or b.empty or b.date.max() != day:
+            continue
+        stop = stop_fraction(b, day, [s]).dropna()
+        rows.append({
+            "sym": s, "name": known.get(s, s), "sec": sectors.get(s, "Not known"),
+            "price": float(b.close.iloc[-1]), "hist": [float(f"{x:.5g}") for x in closes],
+            "stop": float(stop.get(s, 0.12)), "out": True,
+        })  # fmt: skip
+    return rows
+
+
 real = {
     "date": shown_day,
     "days": len(days),
@@ -205,6 +228,8 @@ real = {
         "y1": float(average.iloc[-1] - 1),
     },
     "rows": [company(s) for s in symbols],
+    "others": others(),
+    "dates": [d.strftime("%Y-%m-%d") for d in days],
     "news": headlines(),
     "record": replay(),
     "left": eligible(bars, listed, day, "1m").query("not eligible").reason.value_counts().to_dict(),

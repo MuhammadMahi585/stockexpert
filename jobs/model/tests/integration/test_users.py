@@ -71,7 +71,7 @@ def test_deleting_an_account_removes_its_data(dsn, people):
 
 
 def test_a_portfolio_can_be_changed_only_by_its_owner(dsn, people):
-    as_user(dsn, "update profiles set shares = '[{\"sym\": \"HBL\"}]'", people[0])
+    as_user(dsn, 'update profiles set shares = \'[{"sym": "HBL"}]\'', people[0])
     with psycopg.connect(dsn) as c:
         saved = dict(c.execute("select id, shares from profiles").fetchall())
     assert saved == {people[0]: [{"sym": "HBL"}], people[1]: []}

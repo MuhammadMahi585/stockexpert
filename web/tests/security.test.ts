@@ -71,6 +71,7 @@ beforeAll(async () => {
     SHARES_PAGE: PAGE,
     ...process.env, NODE_ENV: "production" as const, NEXT_DIST: DIST, NEXT_TELEMETRY_DISABLED: "1",
     NEXT_PUBLIC_SUPABASE_URL: fake.url, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+    ADMIN_EMAIL: "ali@example.com", GMAIL_APP_PASSWORD: "",
     DATABASE_URL: "postgresql://CANARY-SECRET", SUPABASE_SERVICE_KEY: "CANARY-SECRET",
   };
   execFileSync(process.execPath, [next, "build"], { cwd: root, env, stdio: "pipe" });
@@ -144,7 +145,7 @@ describe("every page", () => {
     const files = all.filter((f) => f.isFile() && /\.(js|css|map)$/.test(f.name));
     expect(files.length).toBeGreaterThan(0);
     for (const f of files)
-      expect(readFileSync(join(f.parentPath, f.name), "utf8")).not.toMatch(/CANARY|sb_secret|DATABASE_URL|SERVICE_KEY/);
+      expect(readFileSync(join(f.parentPath, f.name), "utf8")).not.toMatch(/CANARY|sb_secret|DATABASE_URL|SERVICE_KEY|GMAIL|ADMIN_EMAIL/);
   });
 });
 
@@ -419,6 +420,20 @@ describe("the share pages", () => {
     expect(await (await ali.go("/shares")).text()).toContain('"EFERT"');
     expect(await (await bilal.go("/shares")).text()).not.toContain('"EFERT"');
     expect(fake.users[1]!.shares).toEqual([]);
+  });
+
+  test("read the broker's emails only for the admin", async () => {
+    const ask = (v: Visitor, headers: Record<string, string> = { origin: site }) => v.go("/shares/mail", { method: "POST", headers });
+    const [ali, bilal] = [new Visitor(), new Visitor()];
+    expect((await ask(ali)).status).toBe(401);
+    await ali.signIn("ali@example.com");
+    await bilal.signIn("bilal@example.com");
+    expect((await ask(bilal)).status).toBe(403);
+    expect((await ask(ali, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await ask(ali, {})).status).toBe(403);
+    expect(await (await ask(ali)).json()).toEqual({ problem: "setup" });
+    expect(await (await ali.go("/shares")).text()).toContain('"mail":true');
+    expect(await (await bilal.go("/shares")).text()).toContain('"mail":false');
   });
 
   test("refuse saving for visitors, other websites and nonsense", async () => {

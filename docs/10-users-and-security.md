@@ -47,3 +47,13 @@ Found and fixed: a stranger could sign up with an invited address and a password
 Known and small: someone who calls Supabase directly can guess whether an address is invited. They still cannot get in without that person's email.
 
 Not covered: this was not an independent professional test, the website is not online yet, and Supabase's own limits on repeated password guesses were not tested. Repeat the tests on the real address after going online.
+
+## The admin's portfolio from JS Global emails
+
+- One account, the address in `ADMIN_EMAIL`, has its portfolio filled from its own Gmail each time the website opens. Every other account types its own shares. Each person sees only their own shares and advice.
+- To turn it on: switch on 2-Step Verification in the Google account, open myaccount.google.com/apppasswords, make a password named StockExpert, put it in `.env` as `GMAIL_APP_PASSWORD`, and start the website again.
+- An app password opens the whole mailbox, so treat it like the real password. The website opens the mailbox for reading only and asks only for JS Global trade confirmations and account statements. The password never goes to the browser. Delete it in the Google account to stop this at once.
+- Each file must add up to its own printed total. If one file cannot be read, or the mailbox does not answer, the saved list stays as it was and the page says so.
+- An account statement corrects the number of shares. Until the next one, shares received without a trade (IPO, bonus or rights shares) are missing.
+- A visit stops after 60 seconds, and two open tabs share one visit, so they cannot block each other.
+- What was read is kept in `data/js-global`, which git ignores.
