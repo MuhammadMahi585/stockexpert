@@ -17,7 +17,7 @@ def test_bars_are_valid():
     assert (b.low <= b[["open", "close"]].min(axis=1)).all()
     assert (b.high >= b[["open", "close"]].max(axis=1)).all()
     assert not b.duplicated(["symbol", "date"]).any()
-    assert b.date.dt.dayofweek.max() <= 4
+    assert b.date.dt.day_of_week.max() <= 4
 
 
 def test_moves_and_trading_stay_realistic():

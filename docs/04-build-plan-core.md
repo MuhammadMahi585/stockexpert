@@ -24,6 +24,8 @@ The design covers several separate pieces, so each gets its own plan.
 
 The owner runs stage 1, the free data test (`tools/check-data.mjs`). Tasks 1-9 need only made-up data. **Task 10 needs a PASS and a paid month.**
 
+**Progress:** Tasks 1 and 2 are done. Tasks 3 and 4 can be built as written. Tasks 5 to 9 must first be updated for `07-version-3-rules.md`, once it is approved.
+
 ## Global Constraints
 
 - Automated tests use made-up data only. Never commit `.env`, `data/` or any EODHD data. The GitHub repository must be private.

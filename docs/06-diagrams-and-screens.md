@@ -1,5 +1,7 @@
 # Diagrams and screens
 
+**Version 3 is waiting for approval:** `design/screens-v3.html`. Its new rules are in `07-version-3-rules.md`. Everything below about version 2 still applies unless that file changes it.
+
 Status: version 2 approved on 27 December 2026. Shariah is a filter only, without its own tested list.
 All companies and numbers in the screens are made up.
 
@@ -13,7 +15,7 @@ https://www.figma.com/board/5oztlzXwetoq2wr4rYStsb
 4. Daily job
 5. CI/CD
 
-## Screens, version 2 (current proposal)
+## Screens, version 2 (approved)
 
 `design/screens-v2.html` holds every page, with working filters, dark mode and phone layouts.
 Add `#late` to the address to see Home with late data.

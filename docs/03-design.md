@@ -1,7 +1,8 @@
 # StockExpert: design
 
 Date: 27 December 2026. Status: **approved 27 December 2026**.
-Items marked *(my call)* were chosen by Claude. Change any of them.
+**Proposed change, not yet approved:** `07-version-3-rules.md` adds stop losses, a 2 to 3 year plan, a portfolio page and a news page.
+Items marked *(my call)* are starting assumptions. Change any of them.
 
 ## 1. Purpose
 
