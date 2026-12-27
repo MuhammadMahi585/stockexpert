@@ -240,10 +240,3 @@ docs                SRS, SDD, design rules and security notes
 assets/readme       pictures used on this page
 ```
 
-## Put it online
-
-The website needs a server that is always on, because it updates prices while it runs. Before other people use it:
-
-- Ask EODHD and PSX for permission to show their prices to more than one person.
-- Add an email service in Supabase, so invited people receive their links.
-- Set the real address in Supabase and repeat the security tests on it.
