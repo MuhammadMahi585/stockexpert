@@ -154,6 +154,28 @@ def test_history_sectors_and_past_data_test(program, dsn, tmp_path):
     assert query(dsn, "select count(*) from backtests") == [(2,)]
 
 
+def test_daily_run_from_files_needs_no_price_service(program, server, dsn, tmp_path):
+    code, output = program("daily", "--files", "data/psx", "--today", DAYS[-1])
+    assert code == 1 and "stockexpert history" in output
+    server["until"] = str(DAYS[-2])
+    assert program("history", "--start", "2015-01-01")[0] == 0
+    server["broken"] = True
+    folder = tmp_path / "data" / "psx"
+    folder.mkdir()
+    day = BARS[BARS.date.dt.date == DAYS[-1]].set_index("symbol")
+    before = BARS[BARS.date.dt.date == DAYS[-2]].set_index("symbol").close
+    (folder / "today.Z").write_text(
+        "\n".join(
+            f"{DAYS[-1]:%d%b%Y}|{s}|0804|{s}|{r.open}|{r.high}|{r.low}|{r.close}|{r.volume}"
+            f"|{before[s]}|||"
+            for s, r in day.iterrows()
+        )
+    )
+    run = ("daily", "--files", "data/psx", "--today", DAYS[-1])
+    assert program(*run, EODHD_API_KEY=None) == (0, "published\n")
+    assert query(dsn, "select distinct sector from securities where active") == [("Cement",)]
+
+
 def test_past_data_test_needs_history(program):
     code, output = program("backtest", "--horizon", "1m")
     assert code == 1 and "stockexpert history" in output and "Traceback" not in output

@@ -18,6 +18,7 @@ from stockexpert.config import SETTINGS, VERSION
 from stockexpert.daily import BadData, run_daily
 from stockexpert.eodhd import BASE, DownloadError, EodhdClient
 from stockexpert.plan import compare_rules
+from stockexpert.psx import PsxFiles
 from stockexpert.quality import trading_days
 from stockexpert.store import Store
 
@@ -54,10 +55,18 @@ def _sectors(file: Path) -> dict[str, str]:
     return {s.strip(): x.strip() for s, x in zip(table.symbol, table.sector, strict=True) if x}
 
 
+def _files(folder: Path) -> PsxFiles:
+    history_file, shares_file = DATA / "history.parquet", DATA / "securities.parquet"
+    if not (history_file.exists() and shares_file.exists()):
+        raise Stop("There is no price history yet. Run: stockexpert history")
+    return PsxFiles(folder, pd.read_parquet(history_file), pd.read_parquet(shares_file))
+
+
 def daily(args) -> None:
     now = datetime.now(PAKISTAN)
     after_open = args.today is None and now.time() >= OPENING
-    outcome = run_daily(_client(), _store(), args.today or now.date(), VERSION, after_open)
+    source = _files(args.files) if args.files else _client()
+    outcome = run_daily(source, _store(), args.today or now.date(), VERSION, after_open)
     print(outcome)
     if outcome == "bad_data":
         raise Stop("Nothing was published. The reason is saved in the job_runs table.")
@@ -151,6 +160,7 @@ def main() -> None:
     commands = parser.add_subparsers(required=True)
     c = commands.add_parser("daily", help="download today's prices and publish the lists")
     c.add_argument("--today", type=date.fromisoformat, help="YYYY-MM-DD, for tests")
+    c.add_argument("--files", type=Path, help="folder with closing files instead of EODHD")
     c.set_defaults(run=daily)
     c = commands.add_parser("history", help="download the full price history")
     c.add_argument("--start", type=date.fromisoformat, default=date(2000, 1, 1))
