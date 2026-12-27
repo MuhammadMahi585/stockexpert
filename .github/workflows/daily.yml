@@ -1,0 +1,35 @@
+name: Daily list
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: What to run
+        type: choice
+        options: [daily, history]
+        default: daily
+  schedule:
+    # Times are UTC. Pakistan is 5 hours ahead.
+    - cron: "0 16 * * 1-5" # 21:00 on trading days
+    - cron: "0 3 * * 2-6" # 08:00 the next morning, in case the first run failed
+    - cron: "0 6 * * 6" # Saturday: full price history
+permissions:
+  contents: read
+concurrency:
+  group: daily
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --no-dev --project jobs/model
+      - run: uv run --no-sync --project jobs/model stockexpert "$COMMAND"
+        env:
+          COMMAND: ${{ github.event.schedule == '0 6 * * 6' && 'history' || inputs.command || 'daily' }}
+          EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}

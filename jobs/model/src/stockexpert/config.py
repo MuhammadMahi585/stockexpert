@@ -43,3 +43,4 @@ class Settings:
 
 
 SETTINGS = Settings()
+VERSION = "v1.0"  # change this whenever a setting or rule above changes
