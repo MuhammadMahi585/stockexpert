@@ -44,3 +44,16 @@ def make_bars(
         }
     )
     return bars[COLUMNS]
+
+
+def make_securities(n_symbols: int = 30) -> pd.DataFrame:
+    """Made-up company list that matches `make_bars`, with five sectors."""
+    return pd.DataFrame(
+        {
+            "symbol": [f"S{i:03d}" for i in range(n_symbols)],
+            "name": [f"Sample {i}" for i in range(n_symbols)],
+            "type": "Common Stock",
+            "active": True,
+            "sector": [f"Sector {i % 5}" for i in range(n_symbols)],
+        }
+    )
