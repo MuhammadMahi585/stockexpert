@@ -2,7 +2,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-type User = { id: string; email: string; password: string; confirmed: boolean; name: string; shares: unknown[] };
+type User = { id: string; email: string; password: string; confirmed: boolean; name: string; shares: unknown[]; plan: unknown };
 
 /** Answers like Supabase, in memory, so tests never touch real accounts or send emails. */
 export async function fakeSupabase() {
@@ -65,7 +65,7 @@ export async function fakeSupabase() {
       }
       case "POST /auth/v1/signup": {
         if (!invited.has(body.email)) return reply(500, { code: "unexpected_failure", message: "Database error saving new user" });
-        const u = found ?? { id: randomUUID(), email: body.email, password: body.password, confirmed: false, name: "", shares: [] };
+        const u = found ?? { id: randomUUID(), email: body.email, password: body.password, confirmed: false, name: "", shares: [], plan: {} };
         if (!found) {
           users.push(u);
           links.set("signup-token-0123456789-" + u.email.split("@")[0], { email: u.email, type: "email" });
@@ -96,11 +96,12 @@ export async function fakeSupabase() {
         for (const [s, id] of sessions) if (id === me.user.id && (url.searchParams.get("scope") === "global" || s === me.session)) sessions.delete(s);
         return reply(204);
       case "GET /rest/v1/profiles":
-        return me ? reply(200, [{ display_name: me.user.name, shares: me.user.shares }]) : reply(401, {});
+        return me ? reply(200, [{ display_name: me.user.name, shares: me.user.shares, buying_plan: me.user.plan }]) : reply(401, {});
       case "PATCH /rest/v1/profiles":
         if (!me) return reply(401, {});
         if ("display_name" in body) me.user.name = body.display_name;
         if ("shares" in body) me.user.shares = body.shares;
+        if ("buying_plan" in body) me.user.plan = body.buying_plan;
         return reply(204);
     }
     reply(404, {});

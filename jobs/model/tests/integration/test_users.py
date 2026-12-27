@@ -81,3 +81,11 @@ def test_a_portfolio_must_be_a_list_of_normal_size(dsn, people):
     for bad in ("'{}'", "to_jsonb(array(select md5(i::text) from generate_series(1, 2000) i))"):
         with pytest.raises(psycopg.errors.CheckViolation):
             as_user(dsn, f"update profiles set shares = {bad}", people[0])
+
+
+def test_a_buying_plan_is_private_and_small(dsn, people):
+    as_user(dsn, "update profiles set buying_plan = '{\"budget\": 5}'", people[0])
+    assert as_user(dsn, "select buying_plan from profiles", people[1]) == [({},)]
+    for bad in ("'[]'", "jsonb_build_object('a', repeat(md5('x'), 5000) || random())"):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            as_user(dsn, f"update profiles set buying_plan = {bad}", people[0])

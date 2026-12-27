@@ -244,12 +244,23 @@ def script(name: str, data: dict) -> str:
     return f"window.{name}=" + text.replace("<", "\\u003c") + ";\n"
 
 
+# The Shariah status comes from PSX's own notice, read by tools/read-shariah.py.
+if (halal := Path("data/shariah.json")).exists():
+    notice = json.loads(halal.read_text(encoding="utf8"))
+    known = notice.pop("rows")
+    real["shariah"] = notice
+    for row in real["rows"] + real["others"]:
+        if row["sym"] in known:
+            row["shariah"] = known[row["sym"]]
+
 inside = script("REAL_DIVIDENDS", dividends) + script("REAL_SHARES", real)
 page = Path("design/screens-v3.html").read_text(encoding="utf8")
 marker = '<script src="../data/dividends.js"></script>'
 if marker not in page:
     raise SystemExit("the place for the data was not found in the design")
 page = page.replace(marker, f"<script>{inside}</script>")
+planner = Path("design/plan.js").read_text(encoding="utf8")
+page = page.replace('<script src="plan.js"></script>', f"<script>{planner}</script>")
 page = page.replace("url(login-background.webp)", "url(../design/login-background.webp)")
 Path("data/preview.html").write_text(page, encoding="utf8", newline="\n")
 print(f"{len(symbols)} companies, {len(short)} ranked, {len(real['news'])} headlines, "

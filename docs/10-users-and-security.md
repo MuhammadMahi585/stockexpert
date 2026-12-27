@@ -57,3 +57,9 @@ Not covered: this was not an independent professional test, the website is not o
 - An account statement corrects the number of shares. Until the next one, shares received without a trade (IPO, bonus or rights shares) are missing.
 - A visit stops after 60 seconds, and two open tabs share one visit, so they cannot block each other.
 - What was read is kept in `data/js-global`, which git ignores.
+
+## Headlines, Shariah list and the 3-month plan
+
+- **Headlines:** the website asks four news feeds at most once an hour, while somebody has it open. If a site does not answer, its older headlines stay and the page says so.
+- **Shariah status:** comes from PSX's own notice (now PSX/N-1483, from 1 December 2026). PSX changes the list about twice a year. Open the new notice by hand and read it with `tools/read-shariah.py`, which saves nothing unless the number of compliant companies matches the notice. Companies without recent accounts show "No opinion from PSX".
+- **3-month plan:** `design/plan.js` holds the calculations and `web/tests/plan.test.ts` tests them. The score has not been tested on past years. Each person's budget is saved in their own row, in `buying_plan`.

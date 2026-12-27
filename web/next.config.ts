@@ -12,7 +12,7 @@ if (existsSync(file)) {
     "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
     "ADMIN_EMAIL", "GMAIL_APP_PASSWORD",
   ])
-    process.env[name] ||= saved[name];
+    process.env[name] ??= saved[name];
 }
 
 const config: NextConfig = {

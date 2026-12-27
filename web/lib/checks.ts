@@ -63,3 +63,17 @@ export function cleanShares(raw: string) {
   }
   return clean;
 }
+
+/** The budget of the 3-month plan, or null when it is not as expected. */
+export function cleanPlan(raw: string) {
+  if (raw.length > 200) return null;
+  let plan: unknown;
+  try {
+    plan = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const { budget, sharia } = (plan ?? {}) as Record<string, unknown>;
+  if (typeof budget !== "number" || !(budget >= 0 && budget <= 1e9) || typeof sharia !== "boolean") return null;
+  return { budget, sharia };
+}

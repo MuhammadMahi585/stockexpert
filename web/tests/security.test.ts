@@ -99,7 +99,7 @@ beforeEach(() => {
   fake.invited.clear();
   for (const e of ["ali@example.com", "bilal@example.com"]) {
     fake.invited.add(e);
-    fake.users.push({ id: crypto.randomUUID(), email: e, password: GOOD, confirmed: true, name: "", shares: [] });
+    fake.users.push({ id: crypto.randomUUID(), email: e, password: GOOD, confirmed: true, name: "", shares: [], plan: {} });
   }
   fake.invited.add("new@example.com");
 });
@@ -420,6 +420,30 @@ describe("the share pages", () => {
     expect(await (await ali.go("/shares")).text()).toContain('"EFERT"');
     expect(await (await bilal.go("/shares")).text()).not.toContain('"EFERT"');
     expect(fake.users[1]!.shares).toEqual([]);
+  });
+
+  test("save each person's own budget and refuse nonsense", async () => {
+    const [ali, bilal] = [new Visitor(), new Visitor()];
+    const put = (v: Visitor, body: unknown, headers: Record<string, string> = { origin: site }) =>
+      v.go("/shares/plan", { method: "PUT", headers, body: typeof body === "string" ? body : JSON.stringify(body) });
+    const plan = { budget: 30_000, sharia: true };
+    expect((await put(ali, plan)).status).toBe(401);
+    await ali.signIn("ali@example.com");
+    await bilal.signIn("bilal@example.com");
+    expect((await put(ali, plan, { origin: "https://evil.example" })).status).toBe(403);
+    for (const bad of ["{", null, [], { budget: -1, sharia: true }, { budget: "5", sharia: true }, { budget: 1e10, sharia: true }, { budget: 5 }, " ".repeat(300)])
+      expect((await put(ali, bad)).status, JSON.stringify(bad)).toBe(400);
+    expect((await put(ali, { ...plan, more: "<b>" })).status).toBe(204);
+    expect(fake.users[0]!.plan).toEqual(plan);
+    expect(await (await ali.go("/shares")).text()).toContain('"budget":30000');
+    expect(await (await bilal.go("/shares")).text()).not.toContain('"budget":30000');
+  });
+
+  test("give headlines only to signed-in people", async () => {
+    // The visitor is refused before any news site is asked.
+    const reply = await new Visitor().go("/shares/news");
+    expect(reply.status).toBe(401);
+    expect(await reply.text()).toBe("");
   });
 
   test("read the broker's emails only for the admin", async () => {

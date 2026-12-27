@@ -11,9 +11,9 @@ export async function GET(request: NextRequest) {
   const file = process.env.SHARES_PAGE || join(process.cwd(), "..", "data", "preview.html");
   const page = await readFile(/* turbopackIgnore: true */ file, "utf8").catch(() => null);
   if (page === null) return new Response(null, { status: 303, headers: { Location: "/?empty=1" } });
-  const { data } = await db.from("profiles").select("shares").eq("id", user.id).maybeSingle();
+  const { data } = await db.from("profiles").select("shares, buying_plan").eq("id", user.id).maybeSingle();
   const nonce = /'nonce-([^']+)'/.exec(request.headers.get("content-security-policy") ?? "")?.[1];
-  const own = JSON.stringify({ id: user.id, shares: data?.shares ?? [], mail: isAdmin(user.email) }).replaceAll("<", "\\u003c");
+  const own = JSON.stringify({ id: user.id, shares: data?.shares ?? [], plan: data?.buying_plan ?? {}, mail: isAdmin(user.email) }).replaceAll("<", "\\u003c");
   const html = page
     .replaceAll("<script>", `<script nonce="${nonce}">`)
     .replace("<script", () => `<script nonce="${nonce}">window.ACCOUNT=${own}</script><script`)
