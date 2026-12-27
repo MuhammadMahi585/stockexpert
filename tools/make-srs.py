@@ -71,7 +71,7 @@ body = "".join([
     h2("1.3", "Not included"),
     "<ul><li>Public pages, sharing, or more than one user</li><li>Placing orders or connecting to a broker account</li><li>Prices during the trading day</li><li>Company profit, debt or value analysis</li><li>Headlines that change a ranking, a signal or a sell answer</li><li>Paid artificial intelligence services</li></ul>",
     h2("1.4", "Status of the rules"),
-    "<p>The core ranking, database, security and testing rules are approved. The rules marked <b>P</b> in this document came with version 3 of the design and are <b>proposed</b>: stop losses, the 2 to 3 year plan, the portfolio page, the market signal and the headlines. Their numbers are starting assumptions and have not been tested on real PSX data.</p>",
+    "<p>All rules in this document are approved, including the stop losses, the 2 to 3 year plan, the portfolio page, the market signal and the headlines that came with version 3 of the design. Their numbers are starting assumptions and have not been tested on real PSX data.</p>",
     h2("1.5", "Terms"),
     table(["Term", "Meaning"], [
         ("PSX", "Pakistan Stock Exchange"),
@@ -153,7 +153,7 @@ body = "".join([
         ("When prices are late, show a clear warning and no buying plan.", M, "Browser test with late data"),
     ]),
     fig("home", "Figure 2. Today page. All companies and numbers in the figures are made up."),
-    h2("3.5", "Short-term plan (P)"),
+    h2("3.5", "Short-term plan"),
     reqs("FR-SHORT", [
         ("Show up to 10 shares from the 1-month ranking.", M, "Automated test"),
         ("For each share show the buying day, the highest price to pay, the stop loss, the last selling day, the number of shares and the reasons.", M, "Browser test"),
@@ -165,7 +165,7 @@ body = "".join([
         ("State that a stop loss does not guarantee the selling price.", M, "Reading check"),
     ]),
     fig("short", "Figure 3. Short-term plan"),
-    h2("3.6", "Long-term plan (P)"),
+    h2("3.6", "Long-term plan"),
     reqs("FR-LONG", [
         ("Show 10 shares from the 12-month ranking with 10% each and at most 2 from one sector.", M, "Automated test"),
         ("Divide buying into three equal parts, about 4 weeks apart, and show each date and amount.", M, "Check the sums and dates"),
@@ -175,7 +175,7 @@ body = "".join([
         ("Never show a status better than “Limited evidence”, and say that company profit, debt and value are not considered.", M, "Automated test and reading check"),
     ]),
     fig("long", "Figure 4. Long-term plan"),
-    h2("3.7", "My portfolio (P)"),
+    h2("3.7", "My portfolio"),
     reqs("FR-PORT", [
         ("Accept a picture of the owner’s portfolio from a file, a phone camera or by dropping it on the page.", M, "Browser test on computer and phone"),
         ("Read the picture inside the browser, free of charge, and never upload it.", M, "Check network traffic during reading"),
@@ -187,7 +187,7 @@ body = "".join([
         ("Say clearly when a share cannot be matched or has no price.", M, "Automated test"),
     ]),
     fig("mine", "Figure 5. My portfolio"),
-    h2("3.8", "News and market (P)"),
+    h2("3.8", "News and market"),
     reqs("FR-NEWS", [
         ("Show one market signal each trading day: Invest as planned (4 or 5 good checks), Go slowly (2 or 3) or Wait (0 or 1). The five checks are in Appendix B.", M, "Tests for every count from 0 to 5"),
         ("Go slowly halves the size of new short-term purchases. Wait allows none. Stop losses always stay active.", M, "Automated test"),
@@ -235,7 +235,7 @@ body = "".join([
     ], [23, 30, 47]),
 
     h1("5", "Data requirements"),
-    "<p>The first nine tables are approved. The last five are proposed with version 3.</p>",
+    "<p>The first twelve tables are used by the daily job. The last three are added with the website.</p>",
     table(["Table", "Contents"], [
         ("securities", "Symbol, name, type, sector, active or removed"),
         ("daily_prices", "One row for each share and day; the latest 5 years"),
@@ -246,11 +246,12 @@ body = "".join([
         ("pick_results", "Buying price, current and final return, comparison return"),
         ("backtests", "Results for each test period"),
         ("job_runs", "Start, finish, status and problems"),
-        ("holdings (P)", "The owner’s shares, amount, price, buying date and plan. No picture is stored"),
-        ("plan_actions (P)", "Daily buy, sell and keep steps with stop losses"),
-        ("market_signals (P)", "Date, five check results and signal"),
-        ("headlines (P)", "Headline, source, time, link and tone"),
-        ("shariah_status (P)", "Share, status, list date and the limits used"),
+        ("plan_states", "The latest cash, shares and next orders of each plan"),
+        ("plan_actions", "Every order and trade of each plan. Cannot be changed or deleted"),
+        ("market_signals", "Date, five check results and signal"),
+        ("holdings", "The owner’s shares, amount, price, buying date and plan. No picture is stored"),
+        ("headlines", "Headline, source, time, link and tone"),
+        ("shariah_status", "Share, status, list date and the limits used"),
     ], [28, 72]),
 
     h1("6", "Quality requirements"),
@@ -277,10 +278,9 @@ body = "".join([
     "<p>If the 1-month method fails its tests, the buying plan is not released. The site then works as a share screener with the portfolio, news and system pages.</p>",
     h2("7.2", "Open points"),
     table(["Point", "Needed before"], [
-        ("Approve or change the proposed version 3 rules", "Building the plans"),
         ("Run the free EODHD data check", "Paying for data"),
         ("Ask EODHD if saved data may be kept after cancelling", "Paying for data"),
-        ("Confirm where the sector for each share comes from", "Building the long-term plan"),
+        ("Fill in the sector for each share", "Running the long-term plan"),
         ("Read the headline sources’ terms", "Building the headlines"),
         ("Test picture reading on the owner’s broker screenshots", "Building the portfolio page"),
         ("Confirm PSX price-limit rules", "Testing on real data"),
@@ -296,7 +296,7 @@ body = "".join([
         ("Volume over 20 days against 60 days", "15%", "Smaller worst fall over 12 months", "20%"),
         ("Steady price over 60 days", "15%", "", ""),
     ], [38, 12, 38, 12]),
-    h2("B", "Market checks (P)"),
+    h2("B", "Market checks"),
     "<ol><li>The average share is above its own 200-day average.</li><li>At least half of all shares are above their 200-day averages.</li><li>The average share rose over the last month.</li><li>Daily price swings are no more than 10% above normal.</li><li>More shares are near a yearly high than a yearly low.</li></ol>",
     h2("C", "Tests for “Passed” (1-month list)"),
     "<ol><li>It beats the average eligible share after costs over the full test.</li><li>It does so in at least 60% of the test years.</li><li>It beats random picks in at least 95 of 100 trials.</li><li>It still beats the average share if costs double.</li><li>It also beats the average share in the final exam.</li></ol>",
