@@ -94,5 +94,30 @@
     return { now, soFar: now - cost, spent, costs, cash: budget - spent - costs, dividends, start, middle, low: at(.1), high: at(.9),
       loss: runs.length ? runs.filter(c => middle + c < start).length / runs.length : null };
   }
-  Object.assign(root, { choose, share, outlook });
+
+  /* Prices of one share, also the days that the other shares do not have yet. */
+  const all = s => [...s.hist, ...(s.newer || []).map(x => x[1])];
+
+  /* The numbers at the top of My portfolio. `divs` holds what each share paid in 12 months. */
+  function summary(owned, divs) {
+    if (!owned.length) return null;
+    const sum = f => owned.reduce((a, o) => a + f(o), 0), value = sum(o => o.q * o.s.price), cost = sum(o => o.q * o.avg);
+    const day = sum(o => { const p = all(o.s).slice(-2); return p.length < 2 ? 0 : o.q * o.s.price * (1 - p[0] / p[1]); });
+    const dividends = sum(o => o.q * ((divs[o.s.sym] || {}).paid || 0));
+    const parts = owned.map(o => ({ s: o.s, gain: o.q * (o.s.price - o.avg), change: o.avg ? o.s.price / o.avg - 1 : null, part: o.q * o.s.price / value }));
+    const order = parts.filter(x => x.change !== null).sort((a, b) => b.change - a.change), sectors = {};
+    for (const x of parts) sectors[x.s.sec] = (sectors[x.s.sec] || 0) + x.part;
+    const [name, part] = Object.entries(sectors).sort((a, b) => b[1] - a[1])[0];
+    return { value, cost, gain: value - cost, change: cost ? value / cost - 1 : null, day, dividends,
+      best: order[0], worst: order[order.length - 1], top: [...parts].sort((a, b) => b.part - a.part)[0], sector: { name, part } };
+  }
+
+  /* Shares typed by hand: counts the trading days since they were saved and keeps the highest price. */
+  function catchUp(o, s, dates) {
+    const next = { ...o, on: s.on };
+    if (!o.on || o.on >= s.on) return next;
+    const days = dates.map((d, i) => [d, s.hist[s.hist.length - dates.length + i]]).concat(s.newer || []).filter(x => x[0] > o.on && x[1]);
+    return { ...next, d: o.d + days.length, hi: Math.max(o.hi, ...days.map(x => x[1])) };
+  }
+  Object.assign(root, { choose, share, outlook, summary, catchUp });
 })(globalThis);

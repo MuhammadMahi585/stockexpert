@@ -63,3 +63,11 @@ Not covered: this was not an independent professional test, the website is not o
 - **Headlines:** the website asks four news feeds at most once an hour, while somebody has it open. If a site does not answer, its older headlines stay and the page says so.
 - **Shariah status:** comes from PSX's own notice (now PSX/N-1483, from 1 December 2026). PSX changes the list about twice a year. Open the new notice by hand and read it with `tools/read-shariah.py`, which saves nothing unless the number of compliant companies matches the notice. Companies without recent accounts show "No opinion from PSX".
 - **3-month plan:** `design/plan.js` holds the calculations and `web/tests/plan.test.ts` tests them. The score has not been tested on past years. Each person's budget is saved in their own row, in `buying_plan`.
+
+## Daily prices on the free plan
+
+- While the website runs, it starts `tools/update-prices.py` every half hour. The script asks EODHD only when a closing price is missing, never more than 20 times a day, and then builds the share pages again.
+- The order is: shares people own and the shares in their 3-month plans, then the other companies, oldest first. Shares that hardly trade are asked once a month.
+- `data/watch.json` lists the shares to update first. It does not say whose they are.
+- Ranks and the market signal compare all companies, so they use the newest day that all of them have. This can be one to two weeks behind. Each share shows the date of its own price.
+- The System page shows when the last update ran, how many requests were used, and any problem.

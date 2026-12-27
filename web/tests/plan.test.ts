@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 
 const box: any = {};
 runInNewContext(readFileSync(join(import.meta.dirname, "../../design/plan.js"), "utf8"), box);
-const { choose, share, outlook } = box;
+const { choose, share, outlook, summary, catchUp } = box;
 
 const wave = (sd: number, k: number) => {
   const h = [100];
@@ -103,4 +103,32 @@ test("the outlook is the same each time and does not promise a rise from past ga
   expect(ask().middle).toBe(10_000);
   expect((ask().low + ask().high) / 2).toBeGreaterThan(9_300);
   expect((ask().low + ask().high) / 2).toBeLessThan(10_700);
+});
+
+test("adds up the portfolio and finds its best, weakest and largest shares", () => {
+  const owned = [
+    { q: 10, avg: 80, s: row("A", { price: 100, sec: "Oil", hist: [90, 95], newer: [["2026-12-29", 100]] }) },
+    { q: 5, avg: 250, s: row("B", { price: 200, sec: "Oil", hist: [210, 200] }) },
+    { q: 1, avg: 500, s: row("C", { price: 500, sec: "Bank", hist: [500] }) },
+  ];
+  const x = summary(owned, { A: { paid: 4 } });
+  expect([x.value, x.cost, x.gain, x.dividends]).toEqual([2500, 2550, -50, 40]);
+  expect(x.gain / x.cost).toBeCloseTo(x.change);
+  expect(x.day).toBeCloseTo(10 * 5 + 5 * -10); // A from 95 to 100, B from 210 to 200
+  expect([x.best.s.sym, x.worst.s.sym, x.top.s.sym]).toEqual(["A", "B", "A"]);
+  expect([x.top.part, x.sector.name, x.sector.part]).toEqual([0.4, "Oil", 0.8]);
+});
+
+test("an empty portfolio has no totals, and free shares do not divide by zero", () => {
+  expect(summary([], {})).toBeNull();
+  expect(summary([{ q: 1, avg: 0, s: row("A") }], {}).change).toBeNull();
+});
+
+test("typed shares follow the new days: days held and highest price", () => {
+  const s = row("A", { on: "2026-12-29", hist: [100, 101, 120], newer: [["2026-12-29", 130]] });
+  const dates = ["2026-12-22", "2026-12-23", "2026-12-24"];
+  const o = { sym: "A", q: 1, avg: 90, hi: 105, d: 4, p: "short" };
+  expect(catchUp({ ...o, on: "2026-12-23" }, s, dates)).toEqual({ ...o, hi: 130, d: 6, on: "2026-12-29" });
+  expect(catchUp({ ...o, on: "2026-12-29" }, s, dates)).toEqual({ ...o, on: "2026-12-29" });
+  expect(catchUp(o, s, dates)).toEqual({ ...o, on: "2026-12-29" }); // saved before this was recorded
 });

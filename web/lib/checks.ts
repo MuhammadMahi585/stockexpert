@@ -55,11 +55,12 @@ export function cleanShares(raw: string) {
   const clean = [];
   for (const o of list) {
     if (typeof o !== "object" || o === null) return null;
-    const { sym, q, avg, hi, d, p } = o as Record<string, unknown>;
+    const { sym, q, avg, hi, d, p, on } = o as Record<string, unknown>;
     if (typeof sym !== "string" || !/^[A-Z0-9]{1,12}$/.test(sym)) return null;
     if (![q, avg, hi, d].every(number) || (p !== "short" && p !== "long" && p !== "")) return null;
+    if (on !== undefined && (typeof on !== "string" || !/^\d{4}-\d\d-\d\d$/.test(on))) return null;
     // An empty plan means the person has not chosen one yet.
-    clean.push({ sym, q, avg, hi, d, p });
+    clean.push({ sym, q, avg, hi, d, p, ...(on ? { on } : {}) }); // `on`: the price date it was saved with
   }
   return clean;
 }
@@ -73,7 +74,9 @@ export function cleanPlan(raw: string) {
   } catch {
     return null;
   }
-  const { budget, sharia } = (plan ?? {}) as Record<string, unknown>;
+  const { budget, sharia, s } = (plan ?? {}) as Record<string, unknown>;
   if (typeof budget !== "number" || !(budget >= 0 && budget <= 1e9) || typeof sharia !== "boolean") return null;
-  return { budget, sharia };
+  // `s`: the shares in the plan, so that their prices are updated first.
+  if (s !== undefined && !(Array.isArray(s) && s.length <= 5 && s.every((x) => typeof x === "string" && /^[A-Z0-9]{1,12}$/.test(x)))) return null;
+  return { budget, sharia, ...(s ? { s: s as string[] } : {}) };
 }

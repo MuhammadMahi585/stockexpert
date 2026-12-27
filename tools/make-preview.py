@@ -21,6 +21,7 @@ from stockexpert.market import market_signal
 from stockexpert.plan import stop_fraction
 from stockexpert.quality import clean, drop_unfinished, trading_days
 from stockexpert.ranking import rank_stocks
+from stockexpert.refresh import common_day, write
 from stockexpert.trading import simulate
 from stockexpert.universe import eligible
 
@@ -45,7 +46,9 @@ class Saved(EodhdClient):
 
 
 def tidy(name: str) -> str:
-    name = re.sub(r"(Ltd|Limited)XSD$", r"\1", name.replace("\ufffd", " ").replace("\xa0", " "))
+    name = re.sub(
+        r"(Ltd|Limited)XSD$", r"\1", name.replace("\ufffd", " ").replace("\xa0", " ")
+    )
     return re.sub(r"[ .,]*\b(Ltd|Limited|Private)\b\.?", "", name).strip()
 
 
@@ -54,7 +57,9 @@ def headlines() -> list[dict]:
     found = []
     for region, source, address in FEEDS:
         try:
-            reply = httpx.get(address, timeout=15, follow_redirects=True).raise_for_status()
+            reply = httpx.get(
+                address, timeout=15, follow_redirects=True
+            ).raise_for_status()
             if b"<!ENTITY" in reply.content:
                 continue
             for item in ET.fromstring(reply.content).iter("item"):  # noqa: S314
@@ -69,18 +74,27 @@ def headlines() -> list[dict]:
     newest = datetime.now(UTC).timestamp() * 1000
     found = [n for n in found if newest - n["at"] < 3 * 864e5]
     by_region = [
-        sorted((n for n in found if n["r"] == r), key=lambda n: -n["at"])[:12] for r in ("pk", "w")
+        sorted((n for n in found if n["r"] == r), key=lambda n: -n["at"])[:12]
+        for r in ("pk", "w")
     ]
     return sorted(sum(by_region, []), key=lambda n: -n["at"])
 
 
 client = Saved("not used", http=object())
 symbols = sorted(p.stem.removeprefix("eod-") for p in SAVED.glob("eod-*.json"))
-bars = pd.concat([client.get_bars(s, date(2000, 1, 1)) for s in symbols], ignore_index=True)
-bars, _ = clean(bars)
+bars = pd.concat(
+    [client.get_bars(s, date(2000, 1, 1)) for s in symbols], ignore_index=True
+)
+everything, _ = clean(bars)
+# With the free plan the companies are updated in turn. Ranks compare all of them, so they use
+# the newest day that all have; each share also shows its own newest price.
+bars = everything[everything.date <= pd.Timestamp(common_day(SAVED, symbols))]
 bars, _ = drop_unfinished(bars)
 paid = pd.concat(
-    [restate(s, client._get(f"div/{s}.KAR"), client._get(f"splits/{s}.KAR")) for s in symbols],
+    [
+        restate(s, client._get(f"div/{s}.KAR"), client._get(f"splits/{s}.KAR"))
+        for s in symbols
+    ],
     ignore_index=True,
 )
 listed = pd.DataFrame(json.loads((SAVED / "active.json").read_text(encoding="utf8")))
@@ -103,9 +117,19 @@ dividends = {
     "rows": json.loads(ranked.to_json(orient="records", double_precision=4)),
 }
 
-adjusted = bars.pivot(index="date", columns="symbol", values="adjusted_close").loc[days].ffill()
+adjusted = (
+    bars.pivot(index="date", columns="symbol", values="adjusted_close")
+    .loc[days]
+    .ffill()
+)
 moves = adjusted.pct_change(fill_method=None)
-value = (bars.close * bars.volume).groupby([bars.date, bars.symbol]).sum().unstack().loc[days]
+value = (
+    (bars.close * bars.volume)
+    .groupby([bars.date, bars.symbol])
+    .sum()
+    .unstack()
+    .loc[days]
+)
 short = rank_stocks(bars, listed, day, "1m").set_index("symbol")
 all_stops = stop_fraction(bars, day, symbols).dropna()
 
@@ -139,7 +163,9 @@ def replay() -> dict:
         trades = {t.symbol: t for t in simulate(bars, order, made, 20)}
         net = np.array([trades[s].net_return or 0.0 for s in order])
         twice = np.where(net == 0, 0, (1 + net) * (0.995 / 1.005) - 1)
-        luck.append(net[random.random((1000, len(order))).argsort(axis=1)[:, :10]].mean(axis=1))
+        luck.append(
+            net[random.random((1000, len(order))).argsort(axis=1)[:, :10]].mean(axis=1)
+        )
         double[0].append(twice[:10].mean())
         double[1].append(twice.mean())
         text = [days[k].strftime("%d %b %Y").lstrip("0") for k in (i, i + 1, i + 20)]
@@ -151,7 +177,12 @@ def replay() -> dict:
                 "picks": float(net[:10].mean()),
                 "average": float(net.mean()),
                 "rows": [
-                    {"sym": s, "in": t.entry_price, "out": t.exit_price, "r": t.net_return}
+                    {
+                        "sym": s,
+                        "in": t.entry_price,
+                        "out": t.exit_price,
+                        "r": t.net_return,
+                    }
                     for s, t in ((s, trades[s]) for s in order[:10])
                 ],
             }
@@ -169,11 +200,24 @@ def change(prices: pd.Series, n: int) -> float | None:
     return float(prices.iloc[-1] / prices.iloc[-1 - n] - 1) if len(prices) > n else None
 
 
+def latest(b: pd.DataFrame) -> dict:
+    """The newest price of one share, its date, and the days after the common day."""
+    last, later = b.iloc[-1], b[b.date > day]
+    return {
+        "price": float(last.close),
+        "on": last.date.strftime("%Y-%m-%d"),
+        "newer": [
+            [d.strftime("%Y-%m-%d"), float(f"{x:.5g}")]
+            for d, x in zip(later.date, later.adjusted_close, strict=True)
+        ],
+    }
+
+
 def company(s: str) -> dict:
     a, m = adjusted[s].dropna(), moves[s].dropna()
-    last = bars[bars.symbol == s].iloc[-1]
     row = {
-        "sym": s, "name": names[s], "sec": sectors.get(s, "Not known"), "price": float(last.close),
+        "sym": s, "name": names[s], "sec": sectors.get(s, "Not known"),
+        **latest(everything[everything.symbol == s]),
         "hist": [float(f"{x:.5g}") for x in a], "sd": float(m.iloc[-120:].std()),
         "m1": change(a, 21), "m3": change(a, 63), "y1": float(a.iloc[-1] / a.iloc[0] - 1),
         "high": float(a.max()), "low": float(a.min()), "days": len(a),
@@ -199,19 +243,21 @@ def others() -> list[dict]:
     own, rows = Saved("not used", http=object()), []
     folder = SAVED / "own"
     own._get = lambda path, **_: json.loads(
-        (folder / f"{path.replace('/', '-').removesuffix('.KAR')}.json").read_text(encoding="utf8")
+        (folder / f"{path.replace('/', '-').removesuffix('.KAR')}.json").read_text(
+            encoding="utf8"
+        )
     )
     codes = json.loads((SAVED / "active.json").read_text(encoding="utf8"))
     known = {x["Code"]: tidy(x["Name"]) for x in codes}
     for s in sorted(p.stem.removeprefix("eod-") for p in folder.glob("eod-*.json")):
         b, _ = clean(own.get_bars(s, date(2000, 1, 1)))
         closes = b.set_index("date").adjusted_close.reindex(days).ffill().dropna()
-        if s in symbols or b.empty or b.date.max() != day:
+        if s in symbols or b.empty or b.date.min() > day:
             continue
-        stop = stop_fraction(b, day, [s]).dropna()
+        stop = stop_fraction(b, min(day, b.date.max()), [s]).dropna()
         rows.append({
             "sym": s, "name": known.get(s, s), "sec": sectors.get(s, "Not known"),
-            "price": float(b.close.iloc[-1]), "hist": [float(f"{x:.5g}") for x in closes],
+            **latest(b), "hist": [float(f"{x:.5g}") for x in closes],
             "stop": float(stop.get(s, 0.12)), "out": True,
         })  # fmt: skip
     return rows
@@ -219,6 +265,7 @@ def others() -> list[dict]:
 
 real = {
     "date": shown_day,
+    "day": day.strftime("%Y-%m-%d"),
     "days": len(days),
     "signal": {"level": market.level, "good": market.good, "checks": market.checks},
     "average": [round(float(x), 4) for x in average],
@@ -232,7 +279,10 @@ real = {
     "dates": [d.strftime("%Y-%m-%d") for d in days],
     "news": headlines(),
     "record": replay(),
-    "left": eligible(bars, listed, day, "1m").query("not eligible").reason.value_counts().to_dict(),
+    "left": eligible(bars, listed, day, "1m")
+    .query("not eligible")
+    .reason.value_counts()
+    .to_dict(),
     "made": int(datetime.now(UTC).timestamp() * 1000),
 }
 
@@ -261,7 +311,9 @@ if marker not in page:
 page = page.replace(marker, f"<script>{inside}</script>")
 planner = Path("design/plan.js").read_text(encoding="utf8")
 page = page.replace('<script src="plan.js"></script>', f"<script>{planner}</script>")
-page = page.replace("url(login-background.webp)", "url(../design/login-background.webp)")
-Path("data/preview.html").write_text(page, encoding="utf8", newline="\n")
+page = page.replace(
+    "url(login-background.webp)", "url(../design/login-background.webp)"
+)
+write(Path("data/preview.html"), page)
 print(f"{len(symbols)} companies, {len(short)} ranked, {len(real['news'])} headlines, "
       f"prices of {shown_day}, market signal: {market.level}")  # fmt: skip
