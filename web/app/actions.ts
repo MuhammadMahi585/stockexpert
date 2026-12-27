@@ -19,7 +19,7 @@ export async function signIn(_: State, form: FormData): Promise<State> {
   if (error?.status === 429) return { error: "Too many tries. Wait a few minutes." };
   if (error && (error.status ?? 500) >= 500) return { error: TRY_LATER };
   if (error) return { error: "The email or password is wrong." };
-  redirect("/");
+  redirect("/shares");
 }
 
 export async function signUp(_: State, form: FormData): Promise<State> {

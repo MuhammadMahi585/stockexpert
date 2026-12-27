@@ -65,7 +65,7 @@ EODHD's [terms](https://eodhd.com/financial-apis/terms-conditions) let an indivi
 
 | Page | Shows |
 |---|---|
-| Sign in | Email and password, create account (owner's email only), forgotten password by email link |
+| Sign in | Email and password, create account (invited emails only), forgotten password by email link |
 | Home | Both top-10 lists, data date, model status |
 | Stock | Price chart, score breakdown, risk, past rankings |
 | Track record | Every completed and open pick against the benchmarks |
@@ -191,8 +191,8 @@ Even PASSED is evidence from the past, not a guarantee.
 
 ## 8. Security
 
-- One account. The sign-up page accepts only the owner's email address; Supabase refuses every other address
-- A forgotten password is changed through a link sent to the owner's email
+- Three people, each with a separate account and portfolio. Only invited email addresses can make an account; Supabase refuses every other address
+- A forgotten password is changed through a link sent to that person's email
 - The API also checks that the signed-in user is the owner
 - Database access rules deny everything by default
 - Keys live only in `.env` and in the secret stores of GitHub and the hosts

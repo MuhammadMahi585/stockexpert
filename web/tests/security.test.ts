@@ -1,6 +1,6 @@
 /** Attacks on the finished website. It runs on this computer against a pretend Supabase. */
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { fakeSupabase } from "./fake-supabase";
 const root = join(import.meta.dirname, "..");
 const next = join(root, "node_modules/next/dist/bin/next");
 const DIST = ".next-test";
+const PAGE = join(root, ".next-test-page.html");
 const GOOD = "correct horse 42";
 const PAGES = ["/signin", "/signup", "/forgot", "/reset", "/confirm"];
 let fake: Awaited<ReturnType<typeof fakeSupabase>>;
@@ -65,7 +66,9 @@ beforeAll(async () => {
       s.close(() => done(p));
     });
   });
+  writeFileSync(PAGE, `<html><style>b{}</style><script>window.REAL=1</script><a href="#signin">Sign out</a><p>SHARE PAGES</p></html>`);
   const env = {
+    SHARES_PAGE: PAGE,
     ...process.env, NODE_ENV: "production" as const, NEXT_DIST: DIST, NEXT_TELEMETRY_DISABLED: "1",
     NEXT_PUBLIC_SUPABASE_URL: fake.url, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
     DATABASE_URL: "postgresql://CANARY-SECRET", SUPABASE_SERVICE_KEY: "CANARY-SECRET",
@@ -85,6 +88,7 @@ beforeAll(async () => {
 afterAll(() => {
   program?.kill();
   fake?.close();
+  rmSync(PAGE, { force: true });
   rmSync(join(root, DIST), { recursive: true, force: true });
 });
 
@@ -94,7 +98,7 @@ beforeEach(() => {
   fake.invited.clear();
   for (const e of ["ali@example.com", "bilal@example.com"]) {
     fake.invited.add(e);
-    fake.users.push({ id: crypto.randomUUID(), email: e, password: GOOD, confirmed: true, name: "" });
+    fake.users.push({ id: crypto.randomUUID(), email: e, password: GOOD, confirmed: true, name: "", shares: [] });
   }
   fake.invited.add("new@example.com");
 });
@@ -147,7 +151,7 @@ describe("every page", () => {
 describe("sign in", () => {
   test("works and shows only the person's own account", async () => {
     const v = new Visitor();
-    expect(await v.signIn(" Ali@Example.com ")).toMatchObject({ status: 303, where: "/" });
+    expect(await v.signIn(" Ali@Example.com ")).toMatchObject({ status: 303, where: "/shares" });
     const cookies = v.last.filter((c) => c.startsWith("sb-") && !/max-age=0/i.test(c));
     expect(cookies.length).toBeGreaterThan(0);
     for (const c of cookies) {
@@ -210,7 +214,7 @@ describe("sign in", () => {
     for (const q of ["?next=https://evil.example", "?redirect=//evil.example", "?returnTo=/\\evil.example"]) {
       const v = new Visitor();
       const r = await v.send("/signin" + q, { email: "ali@example.com", password: GOOD });
-      expect(r.where).toBe("/");
+      expect(r.where).toBe("/shares");
     }
   });
 });
@@ -258,7 +262,7 @@ describe("sign up", () => {
     await owner.send("/confirm?type=email&token_hash=signup-token-0123456789-new", {});
     await owner.send("/reset", { password: GOOD, again: GOOD });
     expect((await new Visitor().signIn("new@example.com", stranger)).where).toBeNull();
-    expect((await new Visitor().signIn("new@example.com")).where).toBe("/");
+    expect((await new Visitor().signIn("new@example.com")).where).toBe("/shares");
   });
 
   test("the new person can sign in after opening the link, once", async () => {
@@ -269,7 +273,7 @@ describe("sign up", () => {
     expect((await v.send(path, {})).where).toBe("/reset");
     expect(alertText((await new Visitor().send(path, {})).html)).toContain("already used");
     expect((await v.send("/reset", { password: GOOD, again: GOOD })).where).toBe("/signin?changed=1");
-    expect((await new Visitor().signIn("new@example.com")).where).toBe("/");
+    expect((await new Visitor().signIn("new@example.com")).where).toBe("/shares");
   });
 
   test.each([
@@ -302,7 +306,7 @@ describe("forgotten password", () => {
     expect((await old.go("/")).status).toBe(307);
     expect((await v.go("/")).status).toBe(307);
     expect((await new Visitor().signIn("ali@example.com")).where).toBeNull();
-    expect((await new Visitor().signIn("ali@example.com", NEW)).where).toBe("/");
+    expect((await new Visitor().signIn("ali@example.com", NEW)).where).toBe("/shares");
   });
 
   test("does not tell who has an account", async () => {
@@ -353,5 +357,79 @@ describe("the person's name", () => {
     const r = await v.send("/", { name: "x".repeat(41) }, {}, 1);
     expect(alertText(r.html)).toContain("40 characters");
     expect(fake.users[0]!.name).toBe("");
+  });
+});
+
+describe("links made by Supabase's own email text", () => {
+  test("a new person gets in with the browser that asked, and only once", async () => {
+    const v = new Visitor();
+    await v.send("/signup", { email: "new@example.com" });
+    expect((await v.go("/?code=code-new")).headers.get("location")).toBe("/open?code=code-new");
+    expect((await new Visitor().go("/open?code=code-new")).headers.get("location")).toBe("/signin?old=1");
+    expect((await v.go("/open?code=code-new")).headers.get("location")).toBe("/reset");
+    expect((await v.go("/open?code=code-new")).headers.get("location")).toBe("/signin?old=1");
+    expect((await v.send("/reset", { password: GOOD, again: GOOD })).where).toBe("/signin?changed=1");
+    expect((await new Visitor().signIn("new@example.com")).where).toBe("/shares");
+  });
+
+  test("a forgotten password works the same way", async () => {
+    const v = new Visitor();
+    await v.send("/forgot", { email: "ali@example.com" });
+    expect((await v.go("/open?code=code-ali")).headers.get("location")).toBe("/reset");
+  });
+
+  test("an old link says so", async () => {
+    expect((await new Visitor().go("/?error=access_denied&error_code=otp_expired")).headers.get("location")).toBe("/signin?old=1");
+    expect(await (await new Visitor().go("/signin?old=1")).text()).toContain("link is old");
+  });
+});
+
+describe("the share pages", () => {
+  const mine = [{ sym: "EFERT", q: 10, avg: 200.5, hi: 230, d: 3, p: "short" }];
+  const save = (v: Visitor, body: unknown, headers: Record<string, string> = { origin: site }) =>
+    v.go("/shares/mine", { method: "PUT", body: typeof body === "string" ? body : JSON.stringify(body), headers });
+
+  test("are closed to visitors", async () => {
+    const reply = await new Visitor().go("/shares");
+    expect(reply.headers.get("location")).toBe("/signin");
+    expect(await reply.text()).not.toContain("SHARE PAGES");
+  });
+
+  test("open after signing in, with a code on every script", async () => {
+    const v = new Visitor();
+    await v.signIn("ali@example.com");
+    const reply = await v.go("/shares");
+    const csp = reply.headers.get("content-security-policy")!;
+    const code = /'nonce-([^']+)'/.exec(csp)![1]!;
+    const html = await reply.text();
+    expect(html).toContain("SHARE PAGES");
+    expect(csp).toMatch(/script-src [^;]*nonce/);
+    expect(/script-src [^;]*/.exec(csp)![0]).not.toContain("unsafe");
+    for (const s of html.match(/<script[^>]*>/g)!) expect(s).toContain(`nonce="${code}"`);
+    expect(reply.headers.get("cache-control")).toContain("no-store");
+    expect(html).toContain('href="/">My account');
+  });
+
+  test("keep each person's shares apart", async () => {
+    const [ali, bilal] = [new Visitor(), new Visitor()];
+    await ali.signIn("ali@example.com");
+    await bilal.signIn("bilal@example.com");
+    expect((await save(ali, mine)).status).toBe(204);
+    expect(fake.users[0]!.shares).toEqual(mine);
+    expect(await (await ali.go("/shares")).text()).toContain('"EFERT"');
+    expect(await (await bilal.go("/shares")).text()).not.toContain('"EFERT"');
+    expect(fake.users[1]!.shares).toEqual([]);
+  });
+
+  test("refuse saving for visitors, other websites and nonsense", async () => {
+    expect((await save(new Visitor(), mine)).status).toBe(401);
+    const v = new Visitor();
+    await v.signIn("ali@example.com");
+    expect((await save(v, mine, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await save(v, mine, {})).status).toBe(403);
+    const one = mine[0]!;
+    for (const bad of ["{", {}, [1], [{ ...one, sym: "</script>" }], [{ ...one, q: -1 }], [{ ...one, avg: "5" }], [{ ...one, p: "x" }], Array(101).fill(one), "x".repeat(30_000)])
+      expect((await save(v, bad)).status, JSON.stringify(bad).slice(0, 40)).toBe(400);
+    expect(fake.users[0]!.shares).toEqual([]);
   });
 });

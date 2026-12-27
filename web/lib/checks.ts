@@ -28,3 +28,25 @@ export function passwordProblem(form: FormData, address = ""): string | null {
 export function linkType(value: unknown): "email" | "recovery" | null {
   return value === "email" || value === "recovery" ? value : null;
 }
+
+/** The person's shares, or null when anything about them is not as expected. */
+export function cleanShares(raw: string) {
+  if (raw.length > 15_000) return null;
+  let list: unknown;
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(list) || list.length > 100) return null;
+  const number = (v: unknown) => typeof v === "number" && v >= 0 && v <= 1e9;
+  const clean = [];
+  for (const o of list) {
+    if (typeof o !== "object" || o === null) return null;
+    const { sym, q, avg, hi, d, p } = o as Record<string, unknown>;
+    if (typeof sym !== "string" || !/^[A-Z0-9]{1,12}$/.test(sym)) return null;
+    if (![q, avg, hi, d].every(number) || (p !== "short" && p !== "long")) return null;
+    clean.push({ sym, q, avg, hi, d, p });
+  }
+  return clean;
+}

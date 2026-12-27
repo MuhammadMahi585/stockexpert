@@ -68,3 +68,16 @@ def test_deleting_an_account_removes_its_data(dsn, people):
     with psycopg.connect(dsn) as c:
         c.execute("delete from auth.users where id = %s", (people[0],))
         assert c.execute("select id from profiles").fetchall() == [(people[1],)]
+
+
+def test_a_portfolio_can_be_changed_only_by_its_owner(dsn, people):
+    as_user(dsn, "update profiles set shares = '[{\"sym\": \"HBL\"}]'", people[0])
+    with psycopg.connect(dsn) as c:
+        saved = dict(c.execute("select id, shares from profiles").fetchall())
+    assert saved == {people[0]: [{"sym": "HBL"}], people[1]: []}
+
+
+def test_a_portfolio_must_be_a_list_of_normal_size(dsn, people):
+    for bad in ("'{}'", "to_jsonb(array(select md5(i::text) from generate_series(1, 2000) i))"):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            as_user(dsn, f"update profiles set shares = {bad}", people[0])

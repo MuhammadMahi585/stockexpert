@@ -5,7 +5,11 @@ import { client } from "./lib/supabase";
 /** Runs before every page: refreshes the sign-in and adds the security rules. */
 export async function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
-  const rules = securityHeaders(nonce, process.env.NODE_ENV === "development");
+  const rules = securityHeaders(
+    nonce,
+    process.env.NODE_ENV === "development",
+    request.nextUrl.pathname === "/shares",
+  );
   const pass = () => {
     const headers = new Headers(request.headers);
     headers.set("Content-Security-Policy", rules["Content-Security-Policy"]!);

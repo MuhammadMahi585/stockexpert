@@ -1,8 +1,8 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-type User = { id: string; email: string; password: string; confirmed: boolean; name: string };
+type User = { id: string; email: string; password: string; confirmed: boolean; name: string; shares: unknown[] };
 
 /** Answers like Supabase, in memory, so tests never touch real accounts or send emails. */
 export async function fakeSupabase() {
@@ -10,6 +10,7 @@ export async function fakeSupabase() {
   const invited = new Set<string>();
   const sessions = new Map<string, string>();
   const links = new Map<string, { email: string; type: string }>();
+  const codes = new Map<string, { user: User; challenge: string }>();
   const calls: string[] = [];
   const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
   const sign = (body: string) => createHmac("sha256", "test").update(body).digest("base64url");
@@ -48,22 +49,33 @@ export async function fakeSupabase() {
     switch (`${req.method} ${url.pathname}`) {
       case "GET /auth/v1/.well-known/jwks.json":
         return reply(200, { keys: [] });
-      case "POST /auth/v1/token":
+      case "POST /auth/v1/token": {
+        if (url.searchParams.get("grant_type") === "pkce") {
+          const code = codes.get(body.auth_code);
+          const proof = createHash("sha256").update(String(body.code_verifier)).digest("base64url");
+          if (!code || code.challenge !== proof) return reply(400, { code: "bad_code_verifier", message: "no" });
+          codes.delete(body.auth_code);
+          code.user.confirmed = true;
+          return reply(200, session(code.user, "otp"));
+        }
         if (!found || found.password !== body.password)
           return reply(400, { code: "invalid_credentials", message: "Invalid login credentials" });
         if (!found.confirmed) return reply(400, { code: "email_not_confirmed", message: "Email not confirmed" });
         return reply(200, session(found, "password"));
+      }
       case "POST /auth/v1/signup": {
         if (!invited.has(body.email)) return reply(500, { code: "unexpected_failure", message: "Database error saving new user" });
-        const u = found ?? { id: randomUUID(), email: body.email, password: body.password, confirmed: false, name: "" };
+        const u = found ?? { id: randomUUID(), email: body.email, password: body.password, confirmed: false, name: "", shares: [] };
         if (!found) {
           users.push(u);
           links.set("signup-token-0123456789-" + u.email.split("@")[0], { email: u.email, type: "email" });
         }
+        if (!found && body.code_challenge) codes.set("code-" + u.email.split("@")[0], { user: u, challenge: body.code_challenge });
         return reply(200, shown(u));
       }
       case "POST /auth/v1/recover":
         if (found) links.set("reset-token-0123456789-" + found.email.split("@")[0], { email: found.email, type: "recovery" });
+        if (found && body.code_challenge) codes.set("code-" + found.email.split("@")[0], { user: found, challenge: body.code_challenge });
         return reply(200, {});
       case "POST /auth/v1/verify": {
         const link = links.get(body.token_hash);
@@ -84,10 +96,11 @@ export async function fakeSupabase() {
         for (const [s, id] of sessions) if (id === me.user.id && (url.searchParams.get("scope") === "global" || s === me.session)) sessions.delete(s);
         return reply(204);
       case "GET /rest/v1/profiles":
-        return me ? reply(200, [{ display_name: me.user.name }]) : reply(401, {});
+        return me ? reply(200, [{ display_name: me.user.name, shares: me.user.shares }]) : reply(401, {});
       case "PATCH /rest/v1/profiles":
         if (!me) return reply(401, {});
-        me.user.name = body.display_name;
+        if ("display_name" in body) me.user.name = body.display_name;
+        if ("shares" in body) me.user.shares = body.shares;
         return reply(204);
     }
     reply(404, {});

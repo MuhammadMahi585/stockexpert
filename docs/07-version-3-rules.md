@@ -102,4 +102,4 @@ Stop losses often reduce returns in strategies that follow trends, because share
 - It does not know profit, debt or how safe the dividend is.
 - It is a list to look at. It does not change the long-term plan.
 
-Code: `jobs/model/src/stockexpert/dividends.py`. `tools/make-dividends.py` builds `data/preview.html` with real numbers; that file stays private.
+Code: `jobs/model/src/stockexpert/dividends.py`. `tools/make-preview.py` builds `data/preview.html` with real numbers; that file stays private.

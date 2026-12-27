@@ -13,7 +13,7 @@
 1. **Invite your brothers.** SQL Editor, with their real addresses in small letters:
    `insert into invited_emails values ('first@example.com'), ('second@example.com');`
 2. **Email sending.** Supabase's own email service sends only to members of your Supabase team. For your brothers, open Authentication > Emails > SMTP Settings and add an email service. A Gmail address with an app password is free.
-3. **Links in the emails.** Authentication > Emails > Templates:
+3. **Links in the emails.** Supabase's normal emails work without changes, but the link must be opened in the same browser that asked for it. To allow any device, change the links in Authentication > Emails > Templates:
    - Confirm signup: `{{ .SiteURL }}/confirm?token_hash={{ .TokenHash }}&type=email`
    - Reset password: `{{ .SiteURL }}/confirm?token_hash={{ .TokenHash }}&type=recovery`
 4. **Website address.** Authentication > URL Configuration > Site URL: `http://localhost:3000` now, and the real address after going online.
@@ -21,11 +21,13 @@
 
 ## Run it on this computer
 
-`cd web`, `npm install` once, then `npm run dev`, and open http://localhost:3000.
+In the `web` folder: `npm install` and `npm run build` once, then `npm start`, and open http://localhost:3000. After signing in, the share pages open. They are built by `tools/make-preview.py` into `data/preview.html`, which only signed-in people can open. Each person's portfolio is saved in their own row in Supabase.
+
+EODHD's personal terms do not allow showing its data to other people, so ask EODHD before your brothers use the share pages.
 
 ## Security test of 27 December 2026
 
-`npm test` in `web` builds the finished website and attacks it: 37 tests. A pretend Supabase is used, so no real account or email is involved. `test_users.py` attacks the database rules: 20 tests. The real Supabase project was also probed from outside with its public key.
+`npm test` in `web` builds the finished website and attacks it: 44 tests. A pretend Supabase is used, so no real account or email is involved. `test_users.py` attacks the database rules: 22 tests. The real Supabase project was also probed from outside with its public key.
 
 | Attack | Result |
 |---|---|
@@ -36,6 +38,7 @@
 | Script or database code typed into forms and links | Shown as text or refused |
 | Forms sent from another website, very large requests | Refused |
 | Sending people to another website after sign-in | Not possible |
+| Read or change another person's portfolio, or save nonsense in it | Refused |
 | Opening `.env` or finding secrets in files sent to browsers | Not possible |
 | Finding out who has an account, through the website | Not possible |
 
