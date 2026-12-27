@@ -70,7 +70,7 @@ beforeAll(async () => {
   const env = {
     SHARES_PAGE: PAGE,
     ...process.env, NODE_ENV: "production" as const, NEXT_DIST: DIST, NEXT_TELEMETRY_DISABLED: "1",
-    NEXT_PUBLIC_SUPABASE_URL: fake.url, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+    SUPABASE_URL: fake.url, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
     ADMIN_EMAIL: "ali@example.com", GMAIL_APP_PASSWORD: "",
     DATABASE_URL: "postgresql://CANARY-SECRET", SUPABASE_SERVICE_KEY: "CANARY-SECRET",
   };

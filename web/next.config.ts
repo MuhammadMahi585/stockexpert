@@ -9,7 +9,7 @@ const file = new URL("../.env", import.meta.url);
 if (existsSync(file)) {
   const saved = parseEnv(readFileSync(file, "utf8"));
   for (const name of [
-    "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+    "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY",
     "ADMIN_EMAIL", "GMAIL_APP_PASSWORD",
   ])
     process.env[name] ??= saved[name];

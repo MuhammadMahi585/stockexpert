@@ -187,13 +187,13 @@ Put these in `.env`. That file is never uploaded to GitHub. Keep it private.
 
 | Name | Needed | What it is for |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Address of the Supabase project |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | Public key for sign-in |
+| `SUPABASE_URL` | Yes | Address of the Supabase project |
+| `SUPABASE_PUBLISHABLE_KEY` | Yes | Public key for sign-in |
 | `EODHD_API_KEY` | For prices | Closing prices, dividends and splits |
 | `ADMIN_EMAIL` | No | The one account whose portfolio is filled from broker emails |
 | `GMAIL_APP_PASSWORD` | No | Lets the website read those emails |
 | `DATABASE_URL` | Daily job | Address of the database |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` | Daily job | Saving the full price history |
+| `SUPABASE_SERVICE_KEY` | Daily job | Saving the full price history |
 
 ## Tests
 

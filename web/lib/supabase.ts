@@ -7,8 +7,8 @@ export function client(
   getAll: () => { name: string; value: string }[],
   setAll: (cookies: Cookie[]) => void,
 ) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) throw new Error("The Supabase address or public key is missing");
   return createServerClient(url, key, {
     cookies: {

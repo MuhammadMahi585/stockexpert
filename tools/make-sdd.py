@@ -17,7 +17,7 @@ SRC, OUT = ROOT / "docs/sdd-source.html", ROOT / "docs/StockExpert-SDD.pdf"
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 TITLE = "StockExpert: Software Design Document"
 SRS = (ROOT / "tools/make-srs.py").read_text(encoding="utf8")
-CSS = re.search(r'CSS = """(.*?)"""', SRS, re.S)[1].replace("StockExpert SRS", "StockExpert SDD") + (
+CSS = re.search(r'CSS = """(.*?)"""', SRS, re.S)[1].replace("StockExpert SRS, version 2.0", "StockExpert SDD, version 1.0") + (
     "code{font:9pt Consolas,monospace;color:#0C5A45;overflow-wrap:anywhere}"
     ".f{background:#EEF4F1;border-radius:2mm;padding:3mm 4mm;margin:0 0 4mm;break-inside:avoid}"
     "a{color:#0C5A45}h1.on{break-before:auto;margin-top:12mm}h2.new{break-before:page}"
@@ -157,7 +157,7 @@ CICD = svg(
 body = "".join([
     h1("1", "Introduction"),
     h2("1.1", "Purpose"),
-    p("This document describes how StockExpert is built inside: its parts, data, rules, screens, security and tests. It was written after development and describes the software as it is on 27 December 2026.",
+    p("This document describes how StockExpert is built inside: its parts, data, rules, screens, security and tests. It was written after development and describes the software as it is on 28 December 2026.",
       "The Software Requirements Specification (SRS) says <b>what</b> the software must do. This document says <b>how</b> it does it."),
     h2("1.2", "What the software does"),
     p("StockExpert is a private website for a small group of invited people who invest in the Pakistan Stock Exchange (PSX). It ranks shares by fixed rules, shows a short-term and a long-term plan, lists dividend shares, checks each person's own portfolio and suggests how to spend a 3-month budget. It never buys or sells anything and is not a licensed adviser."),
@@ -177,7 +177,7 @@ body = "".join([
        'First screen designs in Figma: <a href="https://www.figma.com/design/nWjUmlhO05X5h9gWbEjwlD">StockExpert screens</a>',
        "Design rules: <code>docs/03-design.md</code> and <code>docs/07-version-3-rules.md</code>",
        "Accounts and security: <code>docs/10-users-and-security.md</code>"),
-    h2("1.5", "Where the finished software differs from the first plan"),
+    h2("1.5", "Where the finished software differs from version 1 of the SRS"),
     table(["First plan", "What was built", "Why"], [
         ("One owner", "Several invited people, each with a separate account and portfolio", "The need changed during development"),
         ("A separate Express API", "The website's own server answers all requests", "One program is simpler to run and protect"),
@@ -476,21 +476,22 @@ body = "".join([
     ], [42, 58]),
 
     h1("14", "From requirements to design"),
-    p("Each group of requirements in the SRS, and where it is designed."),
+    p("Each group of requirements in the SRS, and where it is designed. Section 7.3 of the SRS lists every missing point."),
     table(["SRS group", "Design", "State"], [
-        ("3.1 Sign-in", "Sections 5.1 and 9", "Built, for several people"),
-        ("3.2 Data collection and checks", "Sections 5.2 and 10", "Built. The daily job is not switched on"),
+        ("3.1 Accounts and sign-in", "Sections 5.1 and 9", "Built"),
+        ("3.2 Data collection and checks", "Sections 5.2 and 10", "Built. The daily job is off"),
         ("3.3 Ranking", "Sections 7.1 and 7.2", "Built"),
-        ("3.4 Today", "Section 8", "Built"),
-        ("3.5 Short-term plan", "Section 7.4", "Built, not tested on past years"),
-        ("3.6 Long-term plan", "Section 7.4", "Built, not tested on past years"),
-        ("3.7 My portfolio", "Sections 5.3 and 7.6", "Built, without reading pictures"),
-        ("3.8 News and market", "Sections 6.3 and 7.3", "Built"),
-        ("3.9 All shares and Stock", "Section 8", "Built"),
-        ("3.10 Track record and Model", "Section 7.7", "Built, waiting for years of prices"),
+        ("3.4 Today", "Section 8", "Partly built"),
+        ("3.5 Short-term plan", "Section 7.4", "Mostly built, not tested on past years"),
+        ("3.6 Long-term plan", "Section 7.4", "Mostly built, not tested on past years"),
+        ("3.7 My portfolio", "Section 5.3", "Mostly built. Pictures are not read"),
+        ("3.8 News and market", "Sections 6.3 and 7.3", "Mostly built"),
+        ("3.9 All shares and Companies", "Section 8", "Mostly built"),
+        ("3.10 Track record and Model", "Section 7.7", "Partly built, waiting for years of prices"),
         ("3.11 System", "Section 10", "Built"),
         ("3.12 Dividends", "Section 7.5", "Built, not tested on past years"),
-        ("6 Quality requirements", "Sections 9 to 12", "Built, live speed not measured"),
+        ("3.13 3-month buying plan", "Section 7.6", "Built, not tested on past years"),
+        ("6 Quality requirements", "Sections 9 to 12", "Partly checked"),
     ], [34, 30, 36]),
 ])
 
@@ -501,7 +502,7 @@ def build(pages):
     SRC.write_text(
         f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{CSS}</style></head><body>'
         f'<section class="cover">{logo}<div class="t">Software<br>Design<br>Document</div><p>StockExpert: a private share ranking and planning tool for the Pakistan Stock Exchange</p>'
-        '<div class="meta">Version 1.0<br>27 December 2026<br>Written after development</div></section>'
+        '<div class="meta">Version 1.0<br>28 December 2026<br>Written after development</div></section>'
         f'<section class="toc"><h1>Contents</h1>{toc}</section>{body}</body></html>',
         encoding="utf8", newline="\n",
     )  # fmt: skip

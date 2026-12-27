@@ -34,49 +34,117 @@ def table(cols, rows, widths=None, cls=""):
     return f'<table class="{cls}"><colgroup>{w}</colgroup><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
 
 
-ids: list[str] = []
+states: dict[str, str] = {}
 
 
 def reqs(prefix, rows):
+    """Rows of text, priority, check and, when it is not simply built, the state."""
     out = []
-    for i, (text, pri, check) in enumerate(rows, 1):
+    for i, (text, pri, check, *state) in enumerate(rows, 1):
         rid = f"{prefix}-{i:02d}"
-        ids.append(rid)
-        out.append((f"<b>{rid}</b>", text, pri, check))
+        states[rid] = state[0] if state else "Built"
+        out.append((f"<b>{rid}</b>", text, pri, check, states[rid]))
     return table(
-        ["ID", "Requirement", "Priority", "How it is checked"], out, [13, 53, 11, 23], "req"
+        ["ID", "Requirement", "Priority", "How it is checked", "State"],
+        out,
+        [13, 44, 10, 21, 12],
+        "req",
     )
 
 
 def fig(name, cap):
-    return f'<figure><img src="srs-images/{name}.png" alt="{html.escape(cap)}"><figcaption>{cap}</figcaption></figure>'
+    return f'<figure><img src="../assets/readme/{name}.jpg" alt="{html.escape(cap)}"><figcaption>{cap}</figcaption></figure>'
 
 
 M, S, C = "Must", "Should", "Could"
+OFF, PARTLY, NOT = "Built, off", "Partly", "Not yet"
 
-CONTEXT = """<svg viewBox="0 0 680 330" role="img" aria-label="System context">
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#0C5A45"/></marker></defs>
-<g fill="none" stroke="#0C5A45" stroke-width="1.6" marker-end="url(#a)">
-<path d="M150 58H208"/><path d="M150 148H208"/><path d="M365 103H428"/><path d="M504 145V205"/><path d="M428 240H367"/><path d="M210 240H152"/></g>
-<g fill="#EEF4F1" stroke="#9DBFB1"><rect x="10" y="28" width="140" height="60" rx="10"/><rect x="10" y="118" width="140" height="60" rx="10"/><rect x="10" y="210" width="140" height="60" rx="10"/></g>
-<g fill="#0C5A45"><rect x="210" y="28" width="155" height="150" rx="10"/><rect x="430" y="60" width="150" height="85" rx="10"/><rect x="430" y="207" width="150" height="66" rx="10"/><rect x="210" y="207" width="155" height="66" rx="10"/></g>
-<g font-size="13" text-anchor="middle" fill="#10261E"><text x="80" y="54">EODHD</text><text x="80" y="72">daily prices</text><text x="80" y="144">News sources</text><text x="80" y="162">hourly headlines</text><text x="80" y="236">Owner</text><text x="80" y="254">web browser</text></g>
-<g font-size="13" text-anchor="middle" fill="#fff"><text x="287" y="84">Python jobs</text><text x="287" y="104">check, rank, plan,</text><text x="287" y="122">test, read headlines</text><text x="505" y="97">Supabase</text><text x="505" y="116">database, sign-in</text><text x="505" y="236">Express API</text><text x="505" y="254">owner only</text><text x="287" y="236">Next.js website</text><text x="287" y="254">screens, picture reader</text></g>
-<text x="340" y="312" font-size="12" text-anchor="middle" fill="#4B6259">Arrows show how data moves. The browser never contacts EODHD.</text></svg>"""
+CONTEXT = """<svg viewBox="0 0 680 300" role="img" aria-label="System overview">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#0C5A45"/></marker></defs>
+<g fill="none" stroke="#0C5A45" stroke-width="1.6" marker-end="url(#a)"><path d="M150 48H238"/><path d="M430 48H518"/><path d="M150 138L238 82"/><path d="M530 138L432 82"/><path d="M340 200V90"/><path d="M150 232H238"/></g>
+<g fill="#EEF4F1" stroke="#9DBFB1"><rect x="10" y="108" width="140" height="60" rx="10"/><rect x="10" y="202" width="140" height="60" rx="10"/><rect x="530" y="108" width="140" height="60" rx="10"/><rect x="520" y="18" width="150" height="60" rx="10"/></g>
+<g fill="#0C5A45"><rect x="10" y="18" width="140" height="60" rx="10"/><rect x="240" y="8" width="190" height="80" rx="10"/><rect x="240" y="202" width="190" height="60" rx="10"/></g>
+<g font-size="13" text-anchor="middle" fill="#10261E"><text x="80" y="134">News sites</text><text x="80" y="152">hourly headlines</text><text x="80" y="228">EODHD</text><text x="80" y="246">closing prices</text><text x="600" y="134">Gmail</text><text x="600" y="152">admin’s broker files</text><text x="595" y="44">Supabase</text><text x="595" y="62">sign-in, own data</text></g>
+<g font-size="13" text-anchor="middle" fill="#fff"><text x="80" y="44">Invited person</text><text x="80" y="62">web browser</text><text x="335" y="43">Next.js website</text><text x="335" y="62">sign-in, pages, server</text><text x="335" y="228">Python program</text><text x="335" y="246">prices, checks, ranks</text></g>
+<text x="340" y="290" font-size="12" text-anchor="middle" fill="#4B6259">The browser contacts only the website, never EODHD, Gmail or the database.</text></svg>"""
+
+MISSING = [
+    (
+        "FR-DATA-01, 02, 05<br>FR-RANK-05, FR-SYS-02",
+        "The daily job needs a paid price plan and keys. The free update is used instead",
+    ),
+    (
+        "FR-DAY-01",
+        "Shows whether buying is allowed, but not the date or how many shares to sell and keep",
+    ),
+    ("FR-DAY-04", "Shows the date of the prices, but does not hide the lists when prices are late"),
+    ("FR-SHORT-06", "The sell rule works, but the portfolio page does not name a replacement"),
+    (
+        "FR-LONG-03, FR-PORT-06",
+        "The tested plan uses the top-30 rule. The portfolio page does not yet, because the 12-month list is an early look",
+    ),
+    ("FR-PORT-02, NFR-08", "Pictures are shown but not read. Shares are typed in"),
+    ("FR-NEWS-03<br>FR-PROOF-03", "Needs several years of prices"),
+    ("FR-NEWS-05", "Filter by place works. Good or bad labels are not built"),
+    ("FR-NEWS-08", "The monthly chart by sector works, without a table"),
+    ("FR-LIST-08", "Earlier ranks are saved only by the daily job"),
+    (
+        "FR-PROOF-02",
+        "Average share and random lists are shown. Momentum is only in the test program, and KSE-100 is not included",
+    ),
+    ("FR-PROOF-06", "Needs enough history to compare models fairly"),
+    ("NFR-02, 12", "The checks are written and start with the first push to GitHub"),
+    ("NFR-07", "The website is not published yet"),
+    ("NFR-09", "The user test has not been done yet"),
+    ("NFR-10", "Keyboard use and labels are built. Contrast is not fully measured"),
+    (
+        "NFR-11",
+        "Checked at 320, 375 and 768 pixels in one browser family. Firefox and Safari are not tested",
+    ),
+]
 
 body = "".join(
     [
         h1("1", "Introduction"),
         h2("1.1", "Purpose"),
-        "<p>This document states what StockExpert must do and how each requirement will be checked. It is the reference for building and testing the application. How the software is built inside will be described in the Software Design Document (SDD), written after development.</p>",
+        "<p>This document states what StockExpert must do, how each requirement is checked, and whether it is built. Version 2 was updated after development, so it matches the finished application. How the software works inside is described in the Software Design Document (SDD).</p>",
         h2("1.2", "Product scope"),
-        "<p>StockExpert is a private website for one owner. It studies daily prices from the Pakistan Stock Exchange (PSX), ranks shares, and turns the ranking into two clear plans: a short-term plan of up to 1 month and a long-term plan of 2 to 3 years. It also reviews the owner’s own shares, shows a market signal and lists hourly headlines.</p>",
-        "<p>The results support the owner’s own decisions. They do not promise a profit, and the application never places a trade.</p>",
+        "<p>StockExpert is a private website for a small group of invited people. It studies closing prices from the Pakistan Stock Exchange (PSX), ranks shares, and turns the ranking into two clear plans: a short-term plan of up to 1 month and a long-term plan of 2 to 3 years. It lists shares for dividends, reviews each person’s own shares, suggests how to spend a 3-month budget, shows a market signal and lists hourly headlines.</p>",
+        "<p>The results support each person’s own decisions. They do not promise a profit, are not advice from a licensed adviser, and the application never places a trade.</p>",
         h2("1.3", "Not included"),
-        "<ul><li>Public pages, sharing, or more than one user</li><li>Placing orders or connecting to a broker account</li><li>Prices during the trading day</li><li>Company profit, debt or value analysis</li><li>Headlines that change a ranking, a signal or a sell answer</li><li>Paid artificial intelligence services</li></ul>",
+        "<ul><li>Public pages, or accounts for people who are not invited</li><li>Placing orders, or signing in to a broker account</li><li>Prices during the trading day</li><li>Company profit, debt or value in the ranking</li><li>Headlines that change a ranking, a signal or a sell answer</li><li>Paid artificial intelligence services</li></ul>",
         h2("1.4", "Status of the rules"),
-        "<p>All rules in this document are approved, including the stop losses, the 2 to 3 year plan, the portfolio page, the market signal and the headlines that came with version 3 of the design. Their numbers are starting assumptions and have not been tested on real PSX data.</p>",
-        h2("1.5", "Terms"),
+        "<p>All rules in this document are approved. Their numbers are starting assumptions. They have been tried on about one year of real prices, which is too short to prove them. No list may be called Passed yet.</p>",
+        h2("1.5", "What changed in version 2"),
+        table(
+            ["Version 1", "Version 2", "Reason"],
+            [
+                (
+                    "One owner",
+                    "Several invited people with separate data",
+                    "More people will use it",
+                ),
+                (
+                    "A separate Express API",
+                    "The website’s own server",
+                    "One program is simpler to run and protect",
+                ),
+                (
+                    "A paid price plan of about USD 20 a month",
+                    "The free plan, at most 20 requests a day",
+                    "No monthly cost",
+                ),
+                (
+                    "Portfolio from a picture",
+                    "Typed shares, and broker emails for the admin",
+                    "Exact numbers. Picture reading is not built",
+                ),
+                ("No buying plan for a budget", "A 3-month buying plan", "New request"),
+                ("No company search", "A Companies page", "New request"),
+            ],
+            [30, 38, 32],
+        ),
+        h2("1.6", "Terms"),
         table(
             ["Term", "Meaning"],
             [
@@ -100,6 +168,10 @@ body = "".join(
                     "The largest move PSX allows in one day. At the limit there may be no buyer or seller",
                 ),
                 (
+                    "Common day",
+                    "The newest day for which the prices of all shares that trade enough were asked. Ranks use it",
+                ),
+                (
                     "Final exam",
                     "The latest 12 months of data, kept apart and used for testing only once",
                 ),
@@ -115,13 +187,28 @@ body = "".join(
         h1("2", "Overall description"),
         h2("2.1", "System overview"),
         f'<figure class="svg">{CONTEXT}<figcaption>Figure 1. System overview</figcaption></figure>',
-        h2("2.2", "User"),
-        "<p>There is one user, the owner. The owner invests personal money, is not expected to know statistics, and uses a computer and a phone. Pages must therefore use plain words and state the action first.</p>",
+        h2("2.2", "Users"),
+        table(
+            ["User", "What this person can do"],
+            [
+                ("Visitor", "Sign in, or ask for an account. Sees no prices or shares"),
+                (
+                    "Invited person",
+                    "Uses every page, and keeps a portfolio and budget that other users cannot see",
+                ),
+                (
+                    "Admin",
+                    "The same, and the portfolio is filled from the admin’s own broker emails",
+                ),
+            ],
+            [24, 76],
+        ),
+        "<p>Users invest personal money, are not expected to know statistics, and use a computer or a phone. Pages must therefore use plain words and state the action first.</p>",
         h2("2.3", "Pages"),
         table(
             ["Page", "Question it answers"],
             [
-                ("Today", "What do I do on the next trading day, and how is my money split?"),
+                ("Today", "May I buy now, and how is my money split?"),
                 (
                     "Short term",
                     "What do I buy, at what price, where is the stop loss, and when do I sell?",
@@ -130,69 +217,92 @@ body = "".join(
                     "Long term",
                     "Which shares do I hold for 2 to 3 years, and when do I buy each part?",
                 ),
-                ("My portfolio", "Which of my shares should I sell, how many, and why?"),
+                ("Dividends", "Which shares pay the most reliable income?"),
+                (
+                    "My portfolio",
+                    "What is it worth, what should I sell, and what should I buy next?",
+                ),
                 ("News and market", "Is the market healthy, and what is in the news?"),
+                ("Companies", "What should I know about one company before I decide?"),
                 ("All shares", "How does every eligible share rank, with filters?"),
-                ("Stock", "Why does this share have its rank, and what are its details?"),
-                ("Track record", "How did every past pick perform, including losses?"),
+                ("Track record", "How did past lists perform, including losses?"),
                 ("Model", "Has the method passed its tests?"),
-                ("System", "Did the last job work, and is any data missing?"),
-                ("Sign in", "Is this the owner?"),
+                ("System", "When were prices updated, and was there a problem?"),
+                (
+                    "Account pages",
+                    "Sign in, create an account, choose a new password, my name, sign out",
+                ),
             ],
             [24, 76],
         ),
         h2("2.4", "Constraints"),
-        "<ul><li>Price data comes from EODHD. Its terms allow private use and do not allow sharing the data.</li><li>PSX and Yahoo pages are not scraped.</li><li>The GitHub repository stays private. Keys and downloaded data are never committed.</li><li>Automated tests use made-up data only.</li><li>Free hosting plans are preferred. Their limits must be checked before launch.</li><li>Fixed technology: Next.js, Express, Supabase and Python.</li></ul>",
+        "<ul><li>Price data comes from EODHD. Its personal terms do not allow showing the data to other people without permission.</li><li>PSX and Yahoo pages are not scraped.</li><li>Keys, personal data and downloaded prices are never committed to GitHub.</li><li>Automated tests and pictures use made-up data only.</li><li>Prices are updated only while the website is running.</li><li>Technology: Next.js, Supabase and Python.</li></ul>",
         h2("2.5", "Assumptions and dependencies"),
         table(
             ["Assumption", "If it is wrong"],
             [
                 (
-                    "EODHD’s PSX data is accurate and includes removed companies",
-                    "Choose another source before paying",
+                    "EODHD’s closing prices for PSX are accurate",
+                    "Compare with PSX and choose another source",
                 ),
-                ("EODHD gives a sector for each share", "The owner keeps a sector list by hand"),
+                ("The free plan stays at 20 requests a day", "Update fewer shares, or pay"),
                 (
-                    "At least one headline source allows this use",
-                    "The headline section is left out",
-                ),
-                (
-                    "The owner’s broker screenshots can be read in the browser",
-                    "The owner types the numbers",
+                    "News sites keep their public feeds",
+                    "The page names the missing site and shows older headlines",
                 ),
                 (
-                    "The free GitHub Actions allowance covers an hourly job",
-                    "Refresh headlines less often",
+                    "The broker keeps the same PDF layout",
+                    "The saved shares stay, and the page says so",
                 ),
                 (
-                    "The PSX price limit is 10% or PKR 1, whichever is larger",
-                    "Change the setting before using real data",
+                    "PSX publishes its Shariah list twice a year",
+                    "The page shows the date of the list used",
                 ),
+                ("The PSX price limit is 10% or PKR 1, whichever is larger", "Change the setting"),
             ],
-            [58, 42],
+            [54, 46],
         ),
         h1("3", "Functional requirements"),
-        h2("3.1", "Sign-in"),
+        "<p><b>State:</b> Built means it works today. “Built, off” means it is built and tested, but not switched on. Partly and Not yet are explained in section 7.3.</p>",
+        h2("3.1", "Accounts and sign-in"),
         reqs(
             "FR-SIGN",
             [
-                ("The owner signs in with an email and password.", M, "Browser test"),
                 (
-                    "The owner can create the account on a sign-up page. Every other email address is refused.",
-                    M,
-                    "Sign up with another address; it must fail",
+                    "An invited person signs in with an email and password.",
+                    "Must",
+                    "Automated test",
                 ),
                 (
-                    "The owner can choose a new password through a link sent by email. The page never says whether an address has an account.",
-                    M,
-                    "Browser test with a known and an unknown address",
+                    "Only an invited email address can get an account. The database itself refuses every other address.",
+                    "Must",
+                    "Sign up with another address, also without the website",
                 ),
                 (
-                    "Every page except Sign in, and every API address, refuses anyone who is not the owner.",
-                    M,
-                    "Automated test with no user and with another user",
+                    "A person can choose a new password through a link sent by email. The page never says whether an address has an account.",
+                    "Must",
+                    "Test with a known and an unknown address",
                 ),
-                ("The owner can sign out from every page.", M, "Browser test"),
+                (
+                    "Every page except the account pages, and every data address, refuses visitors.",
+                    "Must",
+                    "Automated test with no user and with forged cookies",
+                ),
+                (
+                    "A person can reach sign out from every page. Signing out also ends a copied session.",
+                    "Must",
+                    "Automated test",
+                ),
+                (
+                    "A password is chosen only after opening an email link, within 15 minutes. All devices are then signed out.",
+                    "Must",
+                    "Automated test",
+                ),
+                (
+                    "Each person can read and change only their own name, portfolio and budget.",
+                    "Must",
+                    "Tests with two people in a real database",
+                ),
             ],
         ),
         h2("3.2", "Data collection and checks"),
@@ -200,40 +310,62 @@ body = "".join(
             "FR-DATA",
             [
                 (
-                    "Download the last 430 days of prices, splits and dividends for every share each trading day at 21:00 Pakistan time, and try again the next morning if needed.",
-                    M,
+                    "Daily job: download the last 430 days of prices for every share each trading day at 21:00 Pakistan time, and try again the next morning.",
+                    "Must",
                     "Job test with a fake data source",
+                    OFF,
                 ),
                 (
                     "Download the full price history once a week and keep it as a private compressed file.",
-                    M,
+                    "Must",
                     "Job test",
+                    OFF,
                 ),
                 (
                     "Check for missing days, duplicates, zero or negative prices, a high below a low, moves larger than the price limit, and sudden falls in the number of shares.",
-                    M,
+                    "Must",
                     "One test for each fault",
                 ),
                 (
                     "Treat an error message returned in place of prices as a failed download.",
-                    M,
+                    "Must",
                     "Automated test",
                 ),
                 (
-                    "Create no new picks if serious checks fail, if more than 5% of downloads fail, or if data is more than one trading day late.",
-                    M,
+                    "The daily job creates no new picks if serious checks fail, if more than 5% of downloads fail, or if data is more than one trading day late.",
+                    "Must",
                     "Tests at 4% and 6% failures",
+                    OFF,
                 ),
-                ("On a market holiday, finish normally and create no picks.", M, "Automated test"),
+                (
+                    "On a market holiday, finish normally and create no picks.",
+                    "Must",
+                    "Automated test",
+                ),
                 (
                     "Accept a share only if it is an ordinary share, has a median traded value of at least PKR 10 million a day over 60 days, traded on at least 95% of those days, and has 130 days (1 month) or 252 days (12 months) of history.",
-                    M,
+                    "Must",
                     "Tests on each side of every limit",
                 ),
                 (
                     "Running the job twice for the same day must not create duplicates.",
-                    M,
+                    "Must",
                     "Run twice and compare",
+                ),
+                (
+                    "Free update: while the website runs, collect new closing prices after 19:00 on trading days with at most 20 requests a day.",
+                    "Must",
+                    "Tests with a pretend clock and data source",
+                ),
+                (
+                    "Free update: ask for shares that people own or plan to buy first, then the others, oldest first.",
+                    "Must",
+                    "Automated test",
+                ),
+                (
+                    "Compare shares only on the common day, and show the date of every price.",
+                    "Must",
+                    "Automated test and reading check",
                 ),
             ],
         ),
@@ -242,33 +374,34 @@ body = "".join(
             "FR-RANK",
             [
                 (
-                    "Rank all eligible shares from 0 to 100 for 1 month and for 12 months, using the weights in Appendix A.",
-                    M,
+                    "Rank all eligible shares from 0 to 100 for 1 month and for 12 months, using the weights in Appendix A. With less than 252 days of prices, the 12-month list is only an early look.",
+                    "Must",
                     "Hand-calculated examples",
                 ),
                 (
                     "A score for a date must not change when later prices are added.",
-                    M,
+                    "Must",
                     "Automated test on both lists",
                 ),
                 (
                     "Show Low, Medium or High risk by thirds of 60-day price movement. A share at its price limit in the last 5 days is High.",
-                    M,
+                    "Must",
                     "Automated test",
                 ),
                 (
                     "Give the main reasons for each rank in plain words, and one thing to watch out for.",
-                    M,
+                    "Must",
                     "Automated test and reading check",
                 ),
                 (
                     "Save each list and its picks together, or not at all.",
-                    M,
+                    "Must",
                     "Stop the job halfway and run it again",
+                    OFF,
                 ),
                 (
                     "Saved picks can never be changed or deleted.",
-                    M,
+                    "Must",
                     "Try to update, delete and empty the table",
                 ),
             ],
@@ -278,219 +411,262 @@ body = "".join(
             "FR-DAY",
             [
                 (
-                    "State the next trading day and the number of shares to buy, sell and keep.",
-                    M,
+                    "State whether new buying is allowed on the next trading day, and the number of shares to buy, sell and keep.",
+                    "Must",
+                    "Browser test",
+                    PARTLY,
+                ),
+                (
+                    "Let a person enter an amount of money and split it between the two plans from 0% to 100%.",
+                    "Must",
+                    "Browser test at 0, 50 and 100%",
+                ),
+                (
+                    "Show the market signal and whether the method is proven.",
+                    "Must",
                     "Browser test",
                 ),
                 (
-                    "Let the owner enter an amount of money and split it between the two plans from 0% to 100%.",
-                    M,
-                    "Browser test at 0, 50 and 100%",
-                ),
-                ("Show the market signal and whether the method is proven.", M, "Browser test"),
-                (
                     "When prices are late, show a clear warning and no buying plan.",
-                    M,
+                    "Must",
                     "Browser test with late data",
+                    PARTLY,
                 ),
             ],
         ),
-        fig("home", "Figure 2. Today page. All companies and numbers in the figures are made up."),
+        fig("home", "Figure 2. Today. All companies and numbers in the figures are made up."),
         h2("3.5", "Short-term plan"),
         reqs(
             "FR-SHORT",
             [
-                ("Show up to 10 shares from the 1-month ranking.", M, "Automated test"),
+                ("Show up to 10 shares from the 1-month ranking.", "Must", "Automated test"),
                 (
-                    "For each share show the buying day, the highest price to pay, the stop loss, the last selling day, the number of shares and the reasons.",
-                    M,
+                    "For each share show when to buy, the highest price to pay, the stop loss, when to sell, the number of shares and the reasons.",
+                    "Must",
                     "Browser test",
                 ),
                 (
                     "Buy at the next trading day’s opening price. Skip the share if it opens more than 2% above the last close.",
-                    M,
+                    "Must",
                     "Automated test",
                 ),
                 (
                     "Set the stop loss 4% to 12% below the buying price, wider for shares that move more.",
-                    M,
+                    "Must",
                     "Automated test at both ends",
                 ),
                 (
                     "Put at most 10% of the plan in one share, and size it so that reaching the stop costs about 1% of the plan.",
-                    M,
+                    "Must",
                     "Check the sums",
                 ),
                 (
                     "Sell at the stop loss or after 20 trading days, whichever comes first, then name the best share not owned as its replacement.",
-                    M,
+                    "Must",
                     "Automated test",
+                    PARTLY,
                 ),
                 (
-                    "Show the possible loss in rupees if every stop loss is reached.",
-                    S,
+                    "Show the possible loss in rupees if the stop loss is reached.",
+                    "Should",
                     "Check the sums",
                 ),
                 (
                     "State that a stop loss does not guarantee the selling price.",
-                    M,
+                    "Must",
                     "Reading check",
                 ),
             ],
         ),
-        fig("short", "Figure 3. Short-term plan"),
+        fig("short-term", "Figure 3. Short-term plan"),
         h2("3.6", "Long-term plan"),
         reqs(
             "FR-LONG",
             [
                 (
                     "Show 10 shares from the 12-month ranking with 10% each and at most 2 from one sector.",
-                    M,
+                    "Must",
                     "Automated test",
                 ),
                 (
-                    "Divide buying into three equal parts, about 4 weeks apart, and show each date and amount.",
-                    M,
-                    "Check the sums and dates",
+                    "Divide buying into three equal parts, about 4 weeks apart, and show when each part is due and its amount.",
+                    "Must",
+                    "Check the sums",
                 ),
                 (
                     "Review every 3 months. Sell a share that is no longer in the top 30 and name its replacement.",
-                    M,
+                    "Must",
                     "Automated test",
+                    PARTLY,
                 ),
                 (
                     "Sell a share that falls 25% below its highest price since buying.",
-                    M,
+                    "Must",
                     "Automated test",
                 ),
-                ("Sell after 756 trading days (3 years) at most.", M, "Automated test"),
+                ("Sell after 756 trading days (3 years) at most.", "Must", "Automated test"),
                 (
                     "Never show a status better than “Limited evidence”, and say that company profit, debt and value are not considered.",
-                    M,
+                    "Must",
                     "Automated test and reading check",
                 ),
             ],
         ),
-        fig("long", "Figure 4. Long-term plan"),
+        fig("long-term", "Figure 4. Long-term plan"),
         h2("3.7", "My portfolio"),
         reqs(
             "FR-PORT",
             [
                 (
-                    "Accept a picture of the owner’s portfolio from a file, a phone camera or by dropping it on the page.",
-                    M,
+                    "Accept a picture of a portfolio from a file, a phone or by dropping it on the page, and show it beside the numbers.",
+                    "Must",
                     "Browser test on computer and phone",
                 ),
                 (
                     "Read the picture inside the browser, free of charge, and never upload it.",
-                    M,
+                    "Must",
                     "Check network traffic during reading",
+                    NOT,
                 ),
                 (
-                    "Show every number that was read so the owner can correct it before any answer is used. Typing the numbers without a picture must also work.",
-                    M,
+                    "Let a person type and correct every number: shares owned, average price, highest price, days held and plan.",
+                    "Must",
                     "Browser test",
                 ),
                 (
-                    "Calculate days held and the highest price since buying from the buying date.",
-                    M,
+                    "After a share is saved, count the trading days and follow the highest price automatically.",
+                    "Must",
                     "Automated test",
                 ),
                 (
                     "For each share answer Keep, Sell all or Sell part, with the number of shares, the reason and the profit or loss in rupees.",
-                    M,
-                    "One test for each rule",
+                    "Must",
+                    "Browser test of each rule",
                 ),
                 (
                     "Use the rules in this order: stop loss, time limit, long-term rank, then too much money in one share. The last rule applies only with 8 or more shares.",
-                    M,
-                    "Automated test",
+                    "Must",
+                    "Browser test",
+                    PARTLY,
                 ),
                 (
-                    "Save the corrected shares privately so they need not be entered again. The owner can delete them.",
-                    S,
-                    "Browser and access tests",
+                    "Save the shares in the person’s own account. The person can delete them.",
+                    "Must",
+                    "Access tests with two people",
                 ),
                 (
-                    "Say clearly when a share cannot be matched or has no price.",
-                    M,
-                    "Automated test",
+                    "Say clearly when a share cannot be matched, has no price or is not ranked.",
+                    "Must",
+                    "Browser test",
+                ),
+                (
+                    "Show the total value, profit or loss, change on the last trading day, best and weakest share, yearly dividends, and the largest company and sector.",
+                    "Must",
+                    "Hand-calculated examples",
+                ),
+                (
+                    "Fill the admin’s portfolio from the admin’s own broker emails. The mailbox is opened for reading only, and no other account can start this.",
+                    "Should",
+                    "Automated test with made-up files",
+                ),
+                (
+                    "Refuse a broker file that does not match its own total, and keep the saved shares.",
+                    "Must",
+                    "Tests with changed files",
                 ),
             ],
         ),
-        fig("mine", "Figure 5. My portfolio"),
+        fig("portfolio", "Figure 5. My portfolio"),
         h2("3.8", "News and market"),
         reqs(
             "FR-NEWS",
             [
                 (
-                    "Show one market signal each trading day: Invest as planned (4 or 5 good checks), Go slowly (2 or 3) or Wait (0 or 1). The five checks are in Appendix B.",
-                    M,
+                    "Show one market signal for the common day: Invest as planned (4 or 5 good checks), Go slowly (2 or 3) or Wait (0 or 1). The five checks are in Appendix B.",
+                    "Must",
                     "Tests for every count from 0 to 5",
                 ),
                 (
                     "Go slowly halves the size of new short-term purchases. Wait allows none. Stop losses always stay active.",
-                    M,
+                    "Must",
                     "Automated test",
                 ),
                 (
                     "Use the signal in the plans only if it improves the past-data test after costs.",
-                    M,
+                    "Must",
                     "Test report",
+                    NOT,
                 ),
                 (
-                    "Refresh Pakistan and world headlines every hour. Show the headline, source, time and link, not the full article.",
-                    M,
-                    "Job test and terms check",
+                    "Refresh Pakistan and world headlines every hour while a page is open. Show the headline, source, time and link, not the full article.",
+                    "Must",
+                    "Automated test",
                 ),
                 (
                     "Label each headline good, bad or no clear effect with a small free language model, and allow filtering by place and tone.",
-                    S,
+                    "Should",
                     "Check a labelled sample by hand",
+                    PARTLY,
                 ),
                 (
                     "Headlines must never change the signal, a ranking or a sell answer.",
-                    M,
+                    "Must",
+                    "Reading check of the rules",
+                ),
+                (
+                    "Show when headlines were collected, and name a news site that did not answer.",
+                    "Must",
                     "Automated test",
                 ),
-                ("Warn when headlines are more than 2 hours old.", M, "Browser test"),
                 (
                     "Show the whole market’s yearly pattern and monthly change by sector, with the main numbers also in a table.",
-                    S,
+                    "Should",
                     "Compare with calculated values",
+                    PARTLY,
                 ),
             ],
         ),
         fig("news", "Figure 6. News and market"),
-        h2("3.9", "All shares and Stock"),
+        h2("3.9", "All shares and Companies"),
         reqs(
             "FR-LIST",
             [
                 (
                     "Filter all shares by name, sector, risk, price, signal strength and Shariah status, and choose the sort order.",
-                    M,
+                    "Must",
                     "Browser test of each filter",
                 ),
                 (
                     "Filters must never change ranks or scores. Shariah is a filter only and has no separate tested list.",
-                    M,
-                    "Automated test",
-                ),
-                (
-                    "Show Shariah status as compliant, not compliant or not known, with the date of the PSX list used. Never guess.",
-                    M,
-                    "Automated test",
-                ),
-                (
-                    "On the Stock page show the price chart, score parts, risk, sector, company details and past rankings.",
-                    M,
+                    "Must",
                     "Browser test",
                 ),
                 (
-                    "Show a likely selling range, never one exact future price, and label it “not yet proven” until tested.",
-                    S,
-                    "Test report: about 8 in 10 results inside",
+                    "Show Shariah status as compliant, not compliant or not known, with the date of the PSX list used. Never guess.",
+                    "Must",
+                    "Compare with the official list",
                 ),
+                (
+                    "Search the companies by name, symbol or sector, and open one to see its price chart, risk, dividends, past performance, ranks and Shariah details.",
+                    "Must",
+                    "Browser test",
+                ),
+                (
+                    "Show a likely range for the next month, never one exact future price, and say that it is not a direction.",
+                    "Should",
+                    "Reading check",
+                ),
+                (
+                    "Before a decision, list what is good, what needs care and what is not known about the company.",
+                    "Must",
+                    "Browser test",
+                ),
+                (
+                    "Calculate P/E from the yearly profit a person types, for up to three years. Never invent a profit figure.",
+                    "Should",
+                    "Hand-calculated examples",
+                ),
+                ("Show the earlier ranks of a company.", "Should", "Browser test", NOT),
             ],
         ),
         h2("3.10", "Track record and Model"),
@@ -498,34 +674,37 @@ body = "".join(
             "FR-PROOF",
             [
                 (
-                    "Show every past pick with its buying price, selling price and result after costs, including losses.",
-                    M,
-                    "Compare with stored results",
+                    "Show past lists with each buying price, selling price and result after costs, including losses. Say whether a list was followed live or replayed later.",
+                    "Must",
+                    "Compare with calculated results",
                 ),
                 (
                     "Compare results with the average eligible share, simple 3-month momentum and random picks, and with KSE-100 if available.",
-                    M,
+                    "Must",
                     "Automated test",
+                    PARTLY,
                 ),
                 (
                     "Test each plan on past data with and without stop losses and the market signal. Keep a rule only if it helps.",
-                    M,
+                    "Must",
                     "Test report",
+                    NOT,
                 ),
                 (
-                    "Show the method as Passed only when all five tests in Appendix C are met.",
-                    M,
+                    "Show the method as Passed only when all tests in Appendix C are met.",
+                    "Must",
                     "One test for each rule",
                 ),
                 (
                     "Never adjust a method to improve its displayed record. Every change becomes a new version.",
-                    M,
+                    "Must",
                     "Version records",
                 ),
                 (
-                    "Challenge the current method with learning models. Replace it only if a model wins the same test and the owner approves.",
-                    C,
+                    "Challenge the current method with learning models. Replace it only if a model wins the same test and the change is approved.",
+                    "Could",
                     "Test report",
+                    NOT,
                 ),
             ],
         ),
@@ -534,11 +713,21 @@ body = "".join(
             "FR-SYS",
             [
                 (
-                    "Show the last job’s time, result, data date, problems and the shares left out, with reasons.",
-                    M,
+                    "Show when prices were last checked, the requests used, any problem, the date of the ranks and why shares are left out.",
+                    "Must",
+                    "Automated test and browser test",
+                ),
+                (
+                    "Send an alert through GitHub when a daily job fails.",
+                    "Must",
+                    "Make a job fail on purpose",
+                    OFF,
+                ),
+                (
+                    "Tell a person who has a page open when newer prices are ready.",
+                    "Should",
                     "Browser test",
                 ),
-                ("Send an alert through GitHub when a job fails.", M, "Make a job fail on purpose"),
             ],
         ),
         h2("3.12", "Dividends"),
@@ -568,6 +757,44 @@ body = "".join(
                 ),
             ],
         ),
+        h2("3.13", "3-month buying plan"),
+        reqs(
+            "FR-PLAN",
+            [
+                (
+                    "Let a person type a budget for 3 months and choose Shariah compliant shares only. Save both in the person’s own account.",
+                    "Must",
+                    "Automated test",
+                ),
+                (
+                    "Choose at most 5 shares and at most 2 from one sector, by trend, dividends and calmness. Leave out high risk, falling and rarely traded shares.",
+                    "Must",
+                    "Tests with worked examples",
+                ),
+                (
+                    "Consider what the person already owns: skip a company from 25% and a sector from 35% of the whole portfolio.",
+                    "Must",
+                    "Automated test",
+                ),
+                (
+                    "Show the whole number of shares to buy in each month. The total with costs never goes above the budget.",
+                    "Must",
+                    "Tests with many budgets",
+                ),
+                (
+                    "Show the portfolio after 3 months in a bad, a middle and a good case, and how often a replay ended in a loss. Call it a range, not a promise.",
+                    "Must",
+                    "Tests with worked examples",
+                ),
+                (
+                    "When the market signal says wait, say clearly to keep the money in cash.",
+                    "Must",
+                    "Browser test",
+                ),
+                ("Say that the score has not been tested on past years.", "Must", "Reading check"),
+            ],
+        ),
+        fig("buying-plan", "Figure 7. 3-month buying plan"),
         h1("4", "External interfaces"),
         h2("4.1", "User interface"),
         "<ul><li>A side menu on computers and a bottom menu on phones</li><li>Light and dark modes</li><li>The StockExpert logo: a rising S with a gold point</li><li>3D charts that turn by dragging, by button and by keyboard. They give an overview only, and the main numbers are always in text or a table</li></ul>",
@@ -577,30 +804,35 @@ body = "".join(
             [
                 (
                     "EODHD",
-                    "Daily and historical prices",
-                    "Contacted only by the Python job. The key is never shown or logged",
+                    "Closing prices, dividends and splits",
+                    "Contacted only by the Python program. The key is never shown or logged",
                 ),
                 (
-                    "Headline source",
+                    "News sites",
                     "Hourly headlines",
-                    "Not chosen. GDELT, Business Recorder and Dawn are candidates; terms must be read first",
+                    "Public feeds of Dawn, Business Recorder, Express Tribune and BBC. Headline and link only",
                 ),
                 (
                     "Supabase",
-                    "Database, sign-in and private files",
-                    "Browser keys can read nothing directly",
+                    "Accounts and personal data",
+                    "The database allows each person only their own row",
                 ),
                 (
-                    "GitHub Actions",
-                    "Tests and timed jobs",
-                    "Private repository with stored secrets",
+                    "Gmail",
+                    "The admin’s broker files",
+                    "Read only, and only trade confirmations and account statements",
                 ),
-                ("PSX KMI All Share notice", "Shariah status", "Copied by hand after each review"),
+                ("GitHub Actions", "Tests, scans and the daily job", "Keys are kept as secrets"),
+                (
+                    "PSX Shariah notice",
+                    "Shariah status",
+                    "The official list is opened by hand and read by a small program",
+                ),
             ],
             [23, 30, 47],
         ),
         h1("5", "Data requirements"),
-        "<p>The first twelve tables are used by the daily job. The last three are added with the website.</p>",
+        "<p>The first twelve tables belong to the daily job. They are created and tested, and stay empty until the job is switched on. The last two hold accounts and personal data.</p>",
         table(
             ["Table", "Contents"],
             [
@@ -619,105 +851,116 @@ body = "".join(
                     "Every order and trade of each plan. Cannot be changed or deleted",
                 ),
                 ("market_signals", "Date, five check results and signal"),
-                (
-                    "holdings",
-                    "The owner’s shares, amount, price, buying date and plan. No picture is stored",
-                ),
-                ("headlines", "Headline, source, time, link and tone"),
-                ("shariah_status", "Share, status, list date and the limits used"),
+                ("invited_emails", "Addresses that may get an account"),
+                ("profiles", "One row for each person: name, shares and budget"),
             ],
             [28, 72],
         ),
+        "<p>Saved prices, headlines read from feeds and the Shariah list are private files on the computer that runs the website. No portfolio picture is ever stored.</p>",
         h1("6", "Quality requirements"),
-        "<p>Speed values are targets to be measured before launch.</p>",
+        "<p>Speed values are targets to be measured on the published website.</p>",
         reqs(
             "NFR",
             [
                 (
-                    "<b>Security.</b> Deny all database access by default. Keys exist only in private settings, never in code, pages or logs.",
-                    M,
-                    "Access tests and secret scan on every push",
+                    "<b>Security.</b> Deny database access by default. Keys exist only in private settings, never in code, pages or logs.",
+                    "Must",
+                    "Access tests and secret scan",
                 ),
                 (
                     "<b>Security.</b> Scan code libraries for known faults on every push.",
-                    M,
+                    "Must",
                     "GitHub check",
+                    OFF,
                 ),
                 (
-                    "<b>Privacy.</b> Portfolio pictures stay on the device. No outside service receives the owner’s shares or money amounts.",
-                    M,
-                    "Check network traffic",
+                    "<b>Privacy.</b> Pictures stay on the device. Shares and amounts are saved only in the person’s own row in Supabase, and are sent to nobody else.",
+                    "Must",
+                    "Check network traffic and access tests",
                 ),
                 (
-                    "<b>Correctness.</b> Include trading costs of 0.5% each way, price limits and removed companies in all tests. Report tax separately.",
-                    M,
+                    "<b>Correctness.</b> Include trading costs of 0.5% each way, price limits and removed companies in all past-data tests.",
+                    "Must",
                     "Automated tests",
                 ),
                 (
-                    "<b>Reliability.</b> A failed or unfinished job leaves the previous lists unchanged.",
-                    M,
-                    "Stop the job halfway",
+                    "<b>Reliability.</b> A failed or unfinished update leaves the previous pages and lists unchanged. Two updates never run together.",
+                    "Must",
+                    "Stop an update halfway",
                 ),
                 (
                     "<b>Honesty.</b> Every page with a pick shows the data date and whether the method is proven.",
-                    M,
+                    "Must",
                     "Browser test",
                 ),
                 (
-                    "<b>Speed.</b> A page is usable within 3 seconds on a normal home connection, except when a free server is waking up.",
-                    S,
+                    "<b>Speed.</b> A page is usable within 3 seconds on a normal home connection.",
+                    "Should",
                     "Measure on the live site",
+                    NOT,
                 ),
                 (
                     "<b>Speed.</b> Reading a portfolio picture takes no more than 20 seconds on a recent phone.",
-                    S,
-                    "Measure on the owner’s phone",
+                    "Should",
+                    "Measure on a phone",
+                    NOT,
                 ),
                 (
                     "<b>Ease of use.</b> Show the action before the explanation, in plain words.",
-                    M,
-                    "Owner review",
+                    "Must",
+                    "User test",
+                    PARTLY,
                 ),
                 (
                     "<b>Accessibility.</b> Work with a keyboard, meet WCAG AA text contrast, and never use colour alone to give meaning.",
-                    M,
+                    "Must",
                     "Automated and manual check",
+                    PARTLY,
                 ),
                 (
-                    "<b>Devices.</b> Work without sideways page scrolling from 360 pixels wide, in current Chrome, Edge, Firefox and Safari.",
-                    M,
+                    "<b>Devices.</b> Work without sideways page scrolling from 320 pixels wide, in current Chrome, Edge, Firefox and Safari.",
+                    "Must",
                     "Browser tests",
+                    PARTLY,
                 ),
                 (
                     "<b>Maintenance.</b> Every push runs formatting, tests and builds before release.",
-                    M,
+                    "Must",
                     "GitHub check",
+                    OFF,
                 ),
+                ("<b>Cost.</b> Run on free plans.", "Should", "Review of bills"),
                 (
-                    "<b>Cost.</b> Use free plans except for the price data, about USD 20 a month if the free check passes.",
-                    S,
-                    "Review before launch",
+                    "<b>Attacks.</b> Refuse forged sign-ins, scripts typed into forms, requests from other websites and very large requests.",
+                    "Must",
+                    "Automated attacks on the finished website",
                 ),
             ],
         ),
         h1("7", "Acceptance and open points"),
         h2("7.1", "The application is accepted when"),
-        "<ul><li>every Must requirement passes its check;</li><li>the past-data test report is written and the owner has decided to continue;</li><li>the first live list is saved and visible only to the owner; and</li><li>the owner has completed one full day using the application without help.</li></ul>",
-        "<p>If the 1-month method fails its tests, the buying plan is not released. The site then works as a share screener with the portfolio, news and system pages.</p>",
-        h2("7.2", "Open points"),
+        "<ul><li>every Must requirement is built and passes its check;</li><li>the past-data test report is written, and it is decided to continue;</li><li>each person sees only their own data on the published website; and</li><li>each person has completed one full day using the application without help.</li></ul>",
+        "<p>Until then, the lists are for practice and carry the label Not tested yet or Early look.</p>",
+        h2("7.2", "State today"),
+        "<p>COUNTS</p>",
+        h2("7.3", "What is missing"),
+        table(["ID", "What is missing"], MISSING, [26, 74]),
+        h2("7.4", "Open points"),
         table(
             ["Point", "Needed before"],
             [
-                ("Run the free EODHD data check", "Paying for data"),
-                ("Ask EODHD if saved data may be kept after cancelling", "Paying for data"),
-                ("Fill in the sector for each share", "Running the long-term plan"),
-                ("Read the headline sources’ terms", "Building the headlines"),
                 (
-                    "Test picture reading on the owner’s broker screenshots",
-                    "Building the portfolio page",
+                    "Permission from EODHD and PSX to show prices to several people",
+                    "Other people use it",
                 ),
-                ("Confirm PSX price-limit rules", "Testing on real data"),
-                ("Confirm free-plan limits for hosting and jobs", "Launch"),
+                ("Email sending for invited people, and their addresses", "Other people use it"),
+                ("A server that is always on", "Publishing"),
+                ("Repeat the security tests on the real address", "Publishing"),
+                (
+                    "One paid month of prices, about USD 20, for the full history",
+                    "Testing the rules on past years",
+                ),
+                ("Confirm the PSX price-limit rules", "Testing the rules on past years"),
             ],
             [64, 36],
         ),
@@ -757,8 +1000,21 @@ body = "".join(
     ]
 )
 
+listed = set()
+for names, _ in MISSING:
+    for part in re.split(r"<br>|, ", names):
+        kind = part.rsplit("-", 1)[0] if "-" in part else kind
+        listed.add(f"{kind}-{part.rsplit('-', 1)[-1]}")
+assert listed == {i for i, state in states.items() if state != "Built"}
+n = {k: list(states.values()).count(k) for k in ("Built", OFF, PARTLY, NOT)}
+body = body.replace(
+    "COUNTS",
+    f"This document has {len(states)} requirements: {n['Built']} are built, {n[OFF]} are built but not switched on, "
+    f"{n[PARTLY]} are partly built and {n[NOT]} are not built yet.",
+)
+
 CSS = """
-@page{size:A4;margin:20mm 18mm 20mm;@bottom-left{content:"StockExpert SRS, version 1.0";font:9pt 'Segoe UI',sans-serif;color:#4B6259}@bottom-right{content:counter(page);font:9pt 'Segoe UI',sans-serif;color:#4B6259}}
+@page{size:A4;margin:20mm 18mm 20mm;@bottom-left{content:"StockExpert SRS, version 2.0";font:9pt 'Segoe UI',sans-serif;color:#4B6259}@bottom-right{content:counter(page);font:9pt 'Segoe UI',sans-serif;color:#4B6259}}
 @page:first{margin:0;@bottom-left{content:none}@bottom-right{content:none}}
 *{box-sizing:border-box}body{font:10.5pt/1.5 'Segoe UI',sans-serif;color:#10261E;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .cover{height:297mm;padding:34mm 24mm;background:linear-gradient(150deg,#063428,#0C5A45 70%,#127055);color:#F1FAF6;display:flex;flex-direction:column;break-after:page}
@@ -777,7 +1033,7 @@ def build(pages):
     SRC.write_text(
         f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>StockExpert: Software Requirements Specification</title><style>{CSS}</style></head><body>'
         f'<section class="cover">{logo}<div class="t">Software<br>Requirements<br>Specification</div><p>StockExpert: a private share ranking and planning tool for the Pakistan Stock Exchange</p>'
-        '<div class="meta">Version 1.0, for review<br>27 December 2026<br>Based on design version 3</div></section>'
+        '<div class="meta">Version 2.0<br>28 December 2026<br>Matches the finished application</div></section>'
         f'<section class="toc"><h1>Contents</h1>{toc}</section>{body}</body></html>',
         encoding="utf8",
         newline="\n",
@@ -837,5 +1093,5 @@ for s in range(0, len(ims), 8):
         sheet.paste(im, ((k % 4) * w, (k // 4) * h))
     sheet.save(shots / f"sheet{s // 8}.png")
 text = " ".join(doc[i].get_textpage().get_text_range() for i in range(len(doc)))
-print("pages", len(ims), "requirements", len(ids), "unique", len(set(ids)), found)
+print("pages", len(ims), "requirements", len(states), found)
 print(PdfReader(str(OUT)).metadata)
