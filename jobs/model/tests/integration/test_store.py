@@ -81,7 +81,7 @@ def test_browser_roles_can_read_nothing(dsn, store, day):
             "select relname, relrowsecurity from pg_class "
             "where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1"
         ).fetchall()
-        assert found == [(t, True) for t in TABLES]
+        assert found == [(t, True) for t in sorted([*TABLES, "invited_emails", "profiles"])]
         c.execute("create role reader")
         c.execute("grant usage on schema public to reader")
         c.execute("grant select on all tables in schema public to reader")

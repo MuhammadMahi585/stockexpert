@@ -21,6 +21,7 @@ def database():
         c.execute(f"create database {name}")
     dsn = psycopg.conninfo.make_conninfo(server, dbname=name)
     with psycopg.connect(dsn) as c:
+        c.execute((Path(__file__).parent / "supabase_parts.sql").read_text(encoding="utf8"))
         for file in sorted(MIGRATIONS.glob("*.sql")):
             c.execute(file.read_text(encoding="utf8"))
     yield dsn

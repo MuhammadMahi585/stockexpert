@@ -10,3 +10,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .superpowers/
+.next-test/
+next-env.d.ts
+*.tsbuildinfo
