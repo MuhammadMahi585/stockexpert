@@ -39,8 +39,6 @@ The project follows the full software development life cycle. Each step has some
 | 6. Design document | Described how the finished software works inside | [SDD (PDF)](./docs/StockExpert-SDD.pdf) |
 | 7. CI/CD | Every push is tested and scanned for secrets and unsafe libraries | [Workflows](./.github/workflows) |
 
-Still to do: a [test with real users](./docs/08-user-test.md) and publishing.
-
 ## What to buy
 
 ### Short term, up to 1 month
